@@ -1,0 +1,1010 @@
+{
+  "nodes": [
+    {
+      "id": "ex:fc/source/pem",
+      "label": "Source",
+      "props": {
+        "name": "Invented paper: A Pt/C cathode for a hydrogen-air PEM fuel cell",
+        "kind": "article",
+        "origin": "synthetic",
+        "title": "A Pt/C cathode for a hydrogen-air PEM fuel cell (invented)",
+        "year": 2026
+      }
+    },
+    {
+      "id": "ex:fc/species/h2",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "hydrogen",
+        "elemental_composition": {
+          "H": 2
+        },
+        "formula": "H2",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/species/o2",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "oxygen",
+        "elemental_composition": {
+          "O": 2
+        },
+        "formula": "O2",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/species/n2",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "nitrogen",
+        "elemental_composition": {
+          "N": 2
+        },
+        "formula": "N2",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/species/water",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "water",
+        "elemental_composition": {
+          "H": 2,
+          "O": 1
+        },
+        "formula": "H2O",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/material/pt",
+      "label": "Material",
+      "props": {
+        "name": "platinum",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "formula": "Pt",
+        "material_family": "metal",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/material/carbon",
+      "label": "Material",
+      "props": {
+        "name": "carbon black",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "material_family": "carbon",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/material/nafion",
+      "label": "Material",
+      "props": {
+        "name": "Nafion ionomer",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "material_family": "organic",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/catalyst/pt-c",
+      "label": "Catalyst",
+      "props": {
+        "name": "Pt/C, 40 wt%",
+        "catalyst_family": "metal",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "nominal_formula": "Pt",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/sample/pt-c",
+      "label": "CatalystSample",
+      "props": {
+        "name": "Pt/C, commercial batch",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, Synthesis",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "preparation_status": "prepared",
+        "sample_kind": "powder"
+      }
+    },
+    {
+      "id": "ex:fc/electrode/cathode",
+      "label": "Electrode",
+      "props": {
+        "name": "Pt/C cathode on a gas-diffusion layer",
+        "catalyst_loading": {
+          "status": "present",
+          "basis": "Pt",
+          "unit": "mgPt/cm2",
+          "value": 0.2
+        },
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "geometric_area": {
+          "status": "present",
+          "unit": "cm2",
+          "value": 5.0
+        },
+        "origin": "synthetic",
+        "porosity": {
+          "status": "present",
+          "definition": "catalyst layer, from its thickness, loading and densities",
+          "unit": "%",
+          "value": 55
+        },
+        "sample_kind": "electrode",
+        "substrate": "carbon paper gas-diffusion layer with a microporous layer",
+        "thickness": {
+          "status": "present",
+          "definition": "catalyst layer, from a cross-section SEM",
+          "unit": "µm",
+          "value": 8.0
+        }
+      }
+    },
+    {
+      "id": "ex:fc/electrode/anode",
+      "label": "Electrode",
+      "props": {
+        "name": "Pt/C anode on a gas-diffusion layer",
+        "catalyst_loading": {
+          "status": "present",
+          "basis": "Pt",
+          "unit": "mgPt/cm2",
+          "value": 0.1
+        },
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "sample_kind": "electrode",
+        "substrate": "carbon paper gas-diffusion layer"
+      }
+    },
+    {
+      "id": "ex:fc/electrolyte/membrane",
+      "label": "Electrolyte",
+      "props": {
+        "name": "Nafion 211 membrane",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "thickness": {
+          "status": "present",
+          "definition": "dry",
+          "unit": "µm",
+          "value": 25
+        }
+      }
+    },
+    {
+      "id": "ex:fc/instrument/cell",
+      "label": "ElectrochemicalCell",
+      "props": {
+        "name": "Single cell with serpentine flow fields",
+        "active_area": {
+          "status": "present",
+          "unit": "cm2",
+          "value": 5.0
+        },
+        "cell_count": 1,
+        "cell_kind": "membrane_electrode_assembly",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "instrument_kind": "electrochemical_cell",
+        "origin": "synthetic",
+        "separator": "Nafion 211",
+        "settings": {
+          "flow_field": {
+            "status": "present",
+            "text_value": "single serpentine"
+          }
+        }
+      }
+    },
+    {
+      "id": "ex:fc/feed/h2",
+      "label": "Feed",
+      "props": {
+        "name": "Hydrogen, humidified",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/feed/air",
+      "label": "Feed",
+      "props": {
+        "name": "Air, humidified",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/reaction/h2-o2",
+      "label": "Reaction",
+      "props": {
+        "name": "H2 + 0.5 O2 -> H2O",
+        "balance_status": "balanced",
+        "direction": "forward",
+        "equation": "H2 + 0.5 O2 -> H2O",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fc/variable/j",
+      "label": "Variable",
+      "props": {
+        "name": "current density",
+        "definition": "cell current over the active area",
+        "origin": "synthetic",
+        "quantity_kind": "current_density",
+        "scale": "quantitative",
+        "unit": "A/cm2"
+      }
+    },
+    {
+      "id": "ex:fc/variable/u-cell",
+      "label": "Variable",
+      "props": {
+        "name": "cell voltage",
+        "definition": "voltage between anode and cathode",
+        "origin": "synthetic",
+        "quantity_kind": "electric_potential",
+        "scale": "quantitative",
+        "unit": "V"
+      }
+    },
+    {
+      "id": "ex:fc/variable/p",
+      "label": "Variable",
+      "props": {
+        "name": "power density",
+        "definition": "cell power over the active area",
+        "origin": "synthetic",
+        "quantity_kind": "power_density",
+        "scale": "quantitative",
+        "unit": "W/cm2"
+      }
+    },
+    {
+      "id": "ex:fc/variable/hfr",
+      "label": "Variable",
+      "props": {
+        "name": "high-frequency resistance",
+        "definition": "the real-axis intercept of the impedance at high frequency, times the active area",
+        "origin": "synthetic",
+        "quantity_kind": "area_specific_resistance",
+        "scale": "quantitative",
+        "unit": "mΩ cm2"
+      }
+    },
+    {
+      "id": "ex:fc/variable/u-ir-free",
+      "label": "Variable",
+      "props": {
+        "name": "iR-free cell voltage",
+        "definition": "cell voltage corrected for the HFR",
+        "origin": "synthetic",
+        "quantity_kind": "electric_potential",
+        "scale": "quantitative",
+        "unit": "V"
+      }
+    },
+    {
+      "id": "ex:fc/variable/ma",
+      "label": "Variable",
+      "props": {
+        "name": "mass activity",
+        "definition": "the current at 0.9 V iR-free in H2/O2 per Pt mass of the cathode",
+        "origin": "synthetic",
+        "quantity_kind": "current_density",
+        "scale": "quantitative",
+        "unit": "A/mgPt"
+      }
+    },
+    {
+      "id": "ex:fc/test/h2-air",
+      "label": "CatalyticTest",
+      "props": {
+        "name": "H2/air polarization at 80 °C and 100 % RH",
+        "back_pressure": [
+          {
+            "status": "present",
+            "definition": "absolute",
+            "stream": "anode outlet",
+            "unit": "kPa",
+            "value": 150
+          },
+          {
+            "status": "present",
+            "definition": "absolute",
+            "stream": "cathode outlet",
+            "unit": "kPa",
+            "value": 150
+          }
+        ],
+        "cell_operation": "galvanic",
+        "control_mode": "galvanostatic",
+        "current_normalization": "geometric_area",
+        "driving_forces": [
+          "electro"
+        ],
+        "evidence": [
+          {
+            "id": "pol",
+            "kind": "figure",
+            "locator": "Figure 3a",
+            "source": "ex:fc/source/pem"
+          },
+          {
+            "id": "tab",
+            "kind": "table",
+            "locator": "Table 2",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "experiment_kind": "physical",
+        "origin": "synthetic",
+        "relative_humidity": [
+          {
+            "status": "present",
+            "stream": "anode inlet",
+            "unit": "%",
+            "value": 100
+          },
+          {
+            "status": "present",
+            "stream": "cathode inlet",
+            "unit": "%",
+            "value": 100
+          }
+        ],
+        "result_values": [
+          {
+            "id": "u_at_0_2",
+            "status": "present",
+            "at": [
+              {
+                "qualifier": "approximate",
+                "unit": "A/cm2",
+                "value": 0.2,
+                "variable": "ex:fc/variable/j"
+              }
+            ],
+            "evidence_ids": [
+              "pol"
+            ],
+            "qualifier": "approximate",
+            "unit": "V",
+            "value": 0.8,
+            "variable": "ex:fc/variable/u-cell"
+          },
+          {
+            "id": "u_at_1_0",
+            "status": "present",
+            "at": [
+              {
+                "qualifier": "approximate",
+                "unit": "A/cm2",
+                "variable": "ex:fc/variable/j"
+              }
+            ],
+            "evidence_ids": [
+              "pol"
+            ],
+            "qualifier": "approximate",
+            "unit": "V",
+            "value": 0.66,
+            "variable": "ex:fc/variable/u-cell"
+          },
+          {
+            "id": "peak_power",
+            "status": "present",
+            "at": [
+              {
+                "qualifier": "approximate",
+                "unit": "A/cm2",
+                "value": 1.6,
+                "variable": "ex:fc/variable/j"
+              }
+            ],
+            "definition": "peak (maximum) power density",
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "W/cm2",
+            "value": 0.92,
+            "variable": "ex:fc/variable/p"
+          },
+          {
+            "id": "hfr_at_1_0",
+            "status": "present",
+            "at": [
+              {
+                "qualifier": "approximate",
+                "unit": "A/cm2",
+                "value": 1.0,
+                "variable": "ex:fc/variable/j"
+              }
+            ],
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "mΩ cm2",
+            "value": 45,
+            "variable": "ex:fc/variable/hfr"
+          },
+          {
+            "id": "mass_activity",
+            "status": "present",
+            "at": [
+              {
+                "unit": "V",
+                "value": 0.9,
+                "variable": "ex:fc/variable/u-ir-free"
+              }
+            ],
+            "basis": "Pt mass of the cathode",
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "A/mgPt",
+            "value": 0.45,
+            "variable": "ex:fc/variable/ma"
+          }
+        ],
+        "stoichiometric_ratio": [
+          {
+            "status": "present",
+            "stream": "anode",
+            "target": "ex:fc/species/h2",
+            "unit": "1",
+            "value": 1.5
+          },
+          {
+            "status": "present",
+            "stream": "cathode",
+            "target": "ex:fc/species/o2",
+            "unit": "1",
+            "value": 2.0
+          }
+        ],
+        "temperature": {
+          "status": "present",
+          "unit": "K",
+          "value": 353
+        },
+        "test_kind": "activity"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "ex:fc/link/1",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "fraction": {
+          "status": "present",
+          "basis": "mass of the catalyst",
+          "unit": "wt%",
+          "value": 40
+        },
+        "origin": "synthetic",
+        "role": "active_phase"
+      },
+      "source": "ex:fc/catalyst/pt-c",
+      "target": "ex:fc/material/pt"
+    },
+    {
+      "id": "ex:fc/link/2",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "support"
+      },
+      "source": "ex:fc/catalyst/pt-c",
+      "target": "ex:fc/material/carbon"
+    },
+    {
+      "id": "ex:fc/link/3",
+      "type": "HAS_FORMULATION",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/sample/pt-c",
+      "target": "ex:fc/catalyst/pt-c"
+    },
+    {
+      "id": "ex:fc/link/4",
+      "type": "HAS_PART",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "catalyst layer"
+      },
+      "source": "ex:fc/electrode/cathode",
+      "target": "ex:fc/sample/pt-c"
+    },
+    {
+      "id": "ex:fc/link/5",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "ratio": [
+          {
+            "status": "present",
+            "basis": "mass",
+            "definition": "ionomer to carbon (I/C)",
+            "unit": "1",
+            "value": 0.8
+          }
+        ],
+        "relative_to": "ex:fc/material/carbon",
+        "role": "binder"
+      },
+      "source": "ex:fc/electrode/cathode",
+      "target": "ex:fc/material/nafion"
+    },
+    {
+      "id": "ex:fc/link/6",
+      "type": "HAS_PART",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "catalyst layer"
+      },
+      "source": "ex:fc/electrode/anode",
+      "target": "ex:fc/sample/pt-c"
+    },
+    {
+      "id": "ex:fc/link/7",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "other",
+        "role_detail": "proton-conducting membrane"
+      },
+      "source": "ex:fc/electrolyte/membrane",
+      "target": "ex:fc/material/nafion"
+    },
+    {
+      "id": "ex:fc/link/8",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "reactant"
+      },
+      "source": "ex:fc/feed/h2",
+      "target": "ex:fc/species/h2"
+    },
+    {
+      "id": "ex:fc/link/9",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "fraction": {
+          "status": "present",
+          "unit": "vol%",
+          "value": 21
+        },
+        "origin": "synthetic",
+        "role": "reactant"
+      },
+      "source": "ex:fc/feed/air",
+      "target": "ex:fc/species/o2"
+    },
+    {
+      "id": "ex:fc/link/10",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA fabrication",
+            "source": "ex:fc/source/pem"
+          }
+        ],
+        "fraction": {
+          "status": "present",
+          "unit": "vol%",
+          "value": 79
+        },
+        "origin": "synthetic",
+        "role": "diluent"
+      },
+      "source": "ex:fc/feed/air",
+      "target": "ex:fc/species/n2"
+    },
+    {
+      "id": "ex:fc/link/11",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 1,
+        "origin": "synthetic",
+        "role": "reactant"
+      },
+      "source": "ex:fc/reaction/h2-o2",
+      "target": "ex:fc/species/h2"
+    },
+    {
+      "id": "ex:fc/link/12",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 0.5,
+        "origin": "synthetic",
+        "role": "reactant"
+      },
+      "source": "ex:fc/reaction/h2-o2",
+      "target": "ex:fc/species/o2"
+    },
+    {
+      "id": "ex:fc/link/13",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 1,
+        "origin": "synthetic",
+        "role": "product"
+      },
+      "source": "ex:fc/reaction/h2-o2",
+      "target": "ex:fc/species/water"
+    },
+    {
+      "id": "ex:fc/link/14",
+      "type": "USES_CATALYST",
+      "props": {
+        "origin": "synthetic",
+        "state": "as_prepared"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/sample/pt-c"
+    },
+    {
+      "id": "ex:fc/link/15",
+      "type": "USES_ELECTRODE",
+      "props": {
+        "origin": "synthetic",
+        "role": "anode"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/electrode/anode"
+    },
+    {
+      "id": "ex:fc/link/16",
+      "type": "USES_ELECTRODE",
+      "props": {
+        "origin": "synthetic",
+        "role": "cathode"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/electrode/cathode"
+    },
+    {
+      "id": "ex:fc/link/17",
+      "type": "IN_ELECTROLYTE",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/electrolyte/membrane"
+    },
+    {
+      "id": "ex:fc/link/18",
+      "type": "IN_CELL",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/instrument/cell"
+    },
+    {
+      "id": "ex:fc/link/19",
+      "type": "FED_WITH",
+      "props": {
+        "electrode_side": "anode",
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/feed/h2"
+    },
+    {
+      "id": "ex:fc/link/20",
+      "type": "FED_WITH",
+      "props": {
+        "electrode_side": "cathode",
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/feed/air"
+    },
+    {
+      "id": "ex:fc/link/21",
+      "type": "OF_REACTION",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/reaction/h2-o2"
+    },
+    {
+      "id": "ex:fc/catalyst/pt-c/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/catalyst/pt-c",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/electrode/anode/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/electrode/anode",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/electrode/cathode/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/electrode/cathode",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/electrolyte/membrane/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/electrolyte/membrane",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/feed/air/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/feed/air",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/feed/h2/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/feed/h2",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/instrument/cell/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/instrument/cell",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/material/carbon/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/material/carbon",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/material/nafion/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/material/nafion",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/material/pt/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA fabrication"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/material/pt",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/sample/pt-c/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, Synthesis"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/sample/pt-c",
+      "target": "ex:fc/source/pem"
+    },
+    {
+      "id": "ex:fc/test/h2-air/reported-in/pem",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Figure 3a",
+          "Table 2"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fc/test/h2-air",
+      "target": "ex:fc/source/pem"
+    }
+  ],
+  "directed": true,
+  "graph": {
+    "data_status": "synthetic_example",
+    "follows_domains": [
+      "catalysis"
+    ],
+    "graph_id": "ex:invalid/coordinate-without-value",
+    "schema": "scale-catal",
+    "schema_version": "0.8.5",
+    "stewardship": {
+      "access": "public"
+    },
+    "title": "INVALID FIXTURE (coordinate-without-value): a cell voltage on a polarization curve whose point states no current density"
+  },
+  "multigraph": true
+}

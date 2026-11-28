@@ -471,6 +471,39 @@ kinds:
   - match: close
     term: quantitykind:DimensionlessRatio
     label: Dimensionless Ratio
+  power_density:
+  - match: broad
+    term: quantitykind:PowerPerArea
+    label: Power per Area
+    note: "QUDT's is any power per area; SCALE's is a cell's electric power over its active area."
+  electric_resistance:
+  - match: close
+    term: quantitykind:Resistance
+    label: Resistance
+  ionic_conductivity:
+  - match: broad
+    term: quantitykind:ElectricConductivity
+    label: Electric Conductivity
+    note: "QUDT's is any electric conductivity; SCALE's is carried by ions (protons, hydroxide)."
+  electronic_conductivity:
+  - match: broad
+    term: quantitykind:ElectricConductivity
+    label: Electric Conductivity
+    note: "QUDT's is any electric conductivity; SCALE's is carried by electrons."
+  diffusion_coefficient:
+  - match: close
+    term: quantitykind:DiffusionCoefficient
+    label: Diffusion Coefficient
+    note: "SCALE's also holds a permeability of the same dimension (methanol through a membrane)."
+  relative_humidity:
+  - match: close
+    term: quantitykind:RelativeHumidity
+    label: Relative Humidity
+  contact_angle:
+  - match: broad
+    term: quantitykind:PlaneAngle
+    label: Plane Angle
+    note: "QUDT's is any plane angle; SCALE's is the angle of a liquid on a surface."
 units:
   "°C":
   - match: exact

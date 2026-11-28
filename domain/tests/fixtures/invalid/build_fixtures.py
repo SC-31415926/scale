@@ -47,6 +47,7 @@ CHAIN = REPO / "domain/examples/scale-catal/product-measurement-examples/chain-g
 FTS = REPO / "domain/examples/scale-catal/fts-examples/fts-conditions.json"
 HALOGEN = REPO / "domain/examples/scale-catal/synthesis-examples/halogen-source.json"
 INGEST = REPO / "domain/examples/scale-catal/data-ingest-examples/data-ingest.json"
+FUEL_CELL = REPO / "domain/examples/scale-catal/mea-examples/fuel-cell-mea.json"
 
 
 def test_node(doc: dict) -> dict:
@@ -482,6 +483,17 @@ def main() -> None:
     defect("dataset-cell-in-another-unit", "a Faradaic efficiency in fraction citing a column in percent",
            lambda d: next(x for x in node(d, "R1")["props"]["result_values"] if x["id"] == "fe_co").update(
                unit="1", value=0.625), base=load_doc(INGEST))
+
+    # a point on a series (0.8.5) is a number or a range of its independent variable, in a unit of its kind
+    def fc_result(d: dict, rid: str) -> dict:
+        return next(x for x in node(d, "h2-air")["props"]["result_values"] if x["id"] == rid)
+
+    defect("coordinate-without-value", "a cell voltage on a polarization curve whose point states no current density",
+           lambda d: fc_result(d, "u_at_1_0")["at"][0].pop("value"), base=load_doc(FUEL_CELL))
+    defect("coordinate-in-another-dimension", "a cell voltage at a current density stated in volts",
+           lambda d: fc_result(d, "u_at_1_0")["at"][0].update(unit="V"), base=load_doc(FUEL_CELL))
+    defect("area-specific-resistance-in-ohm", "a high-frequency resistance in ohm, its area left out",
+           lambda d: fc_result(d, "hfr_at_1_0").update(unit="mΩ"), base=load_doc(FUEL_CELL))
 
 
 if __name__ == "__main__":

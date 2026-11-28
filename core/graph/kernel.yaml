@@ -82,6 +82,7 @@ property_types:
   dataset_key: One column of a row key and the value it holds (below).
   dataset_table: The layout of a tabular Dataset (below).
   dataset_column: One column of a tabular Dataset (below).
+  coordinate: Where on a series a value lies, as a value of the series' independent variable (below).
   date: An ISO 8601 calendar date at the precision the source gives — YYYY, YYYY-MM or YYYY-MM-DD.
   datetime: An ISO 8601 date-time with a time zone, e.g. 2026-09-27T14:05:00Z.
   status_check: Whether a source or dataset was checked for notices (retraction, correction, concern),
@@ -266,6 +267,16 @@ value:
       description: The stream or part of the system the value was measured in, as the source names it (the outlet gas,
         the catholyte, the condensate, the headspace), as FEEDS_INTO names one. With phase, it says what a result
         covers and what a balance includes.
+    at:
+      type: list
+      maturity: provisional
+      items:
+        type: coordinate
+      description: Where on a series (a curve, a sweep, a profile) the value lies, as the values of the series'
+        independent variables there (the cell voltage at a current density of 0.8 A/cm2 on a polarization curve, the
+        power density at 1.5 A/cm2, the high-frequency resistance at 50 % relative humidity). Each point read from a
+        series is its own value, told apart from the others of its variable by where it lies; a series over time is a
+        TimeSeries. A condition the whole experiment holds (its temperature, its feed) stays on the experiment.
     as_reported:
       type: text
       description: The source's own wording when it differs from the structured value.
@@ -347,6 +358,8 @@ value:
     (a measurement, a fit) has none, and its values are compared apart from the others, never left out. A value whose kind
     shows a property with warn (a free energy's temperature) and whose producer states none is reported (a warning) and
     kept as reported.
+  - at lists each independent variable once (variable), each a coordinate with a number and a unit; two values of one
+    variable that lie at different points are two results, and a point is part of what tells a value apart.
   - id is snake_case and not only digits, and no two values of a record share one.
 evidence:
   description: Where an assertion comes from. Embedded on nodes and links; quotes are checked verbatim
@@ -2882,6 +2895,40 @@ dataset_column:
   rules:
   - A number or integer column naming a variable names a quantitative Variable with a quantity_kind, and a unit of
     one of its kind's dimensions.
+coordinate:
+  maturity: provisional
+  description: |
+    Where on a series a value lies: the series' independent variable (a Variable, the current density of a
+    polarization curve, the potential of a sweep, the relative humidity of a humidity series) and its value
+    there, as the source gives it or as it is read from a figure (a range, lower and upper, for a value stated over
+    an interval of the variable). The unit is the source's; nothing is converted.
+  required:
+  - variable
+  - unit
+  fields:
+    variable:
+      type: ref
+      targets:
+      - Variable
+      description: The independent variable of the series.
+    value:
+      type: number
+    lower:
+      type: number
+    upper:
+      type: number
+    unit:
+      type: string
+      description: The unit as reported ("A/cm2", "V", "%"; "1" for dimensionless).
+    qualifier:
+      type: enum
+      values:
+      - exact
+      - approximate
+      description: approximate where the point is read from a figure or the source says "about".
+  rules:
+  - A coordinate has value, or lower and upper (lower ≤ upper), not both.
+  - Its unit is of a dimension of its variable's quantity kind, where the variable names a declared kind.
 quantities:
   maturity: provisional
   description: |
@@ -2969,13 +3016,29 @@ quantities:
     amount_per_area_time: N L-2 T-1
     mass_per_volume_time: M L-3 T-1
     specific_energy: L2 T-2
+    power_per_area: M T-3
+    electric_resistance: M L2 T-3 I-2
+    area_resistance: M L4 T-3 I-2
+    electric_conductance: M-1 L-2 T3 I2
+    electric_conductivity: M-1 L-3 T3 I2
+    diffusivity: L2 T-1
+    reciprocal_velocity: T L-1
+    wavenumber: L-1
+    electric_potential_per_time: M L2 T-4 I-1
+    dynamic_viscosity: M L-1 T-1
+    molar_mass: M N-1
   units:
     description: |
       The symbols a unit is read from. A unit is read as the source prints it: SI prefixes before the prefixed
       symbols (mA, kPa, µmol, mL), products (space, *, ·), quotients (/ and per, left to right: mol/g/h is
       mol/(g h)), exponents (cm2, cm-2, cm^2, cm²) and parentheses. A spelling is a whole unit read as written
       (kg/cm2 is a pressure in kilograms-force, not a mass per area). A word the vocabulary does not hold (catalyst,
-      exit gas) leaves the unit unread: its dimension is then not checked, and a comparison leaves it out.
+      exit gas) leaves the unit unread: its dimension is then not checked, and a comparison leaves it out. A
+      mass, an amount or an area joined to the element it counts (mgPt, m2/gPt, A/mgPt, mmolIr) is read as the unit
+      without the element, which the value's basis names; a species after a share (wt% Pt) is not a unit. A hyphen
+      between two symbols is a product (ohm-cm2); `reading` turns these two readings on (element_qualified,
+      hyphen_products), so that a document of an earlier version is read as it was.
+    reading: [element_qualified, hyphen_products]
     prefixes: [p, 'n', μ, u, m, c, d, h, k, M, G]
     prefixed:
       m: length
@@ -3000,6 +3063,11 @@ quantities:
       Hz: frequency
       M: amount_concentration
       kat: molar_flow
+      Ω: electric_resistance
+      ohm: electric_resistance
+      Ohm: electric_resistance
+      S: electric_conductance
+      rad: dimensionless
     unprefixed:
       °C: temperature
       °F: temperature
@@ -3068,6 +3136,16 @@ quantities:
       photons: dimensionless
       electron: dimensionless
       electrons: dimensionless
+      ohms: electric_resistance
+      °: dimensionless
+      deg: dimensionless
+      degree: dimensionless
+      degrees: dimensionless
+      dec: dimensionless
+      decade: dimensionless
+      decades: dimensionless
+      cycle: dimensionless
+      cycles: dimensionless
     spellings:
       temperature:
       - C
@@ -4090,4 +4168,175 @@ quantities:
         values per amount and per mass are kept apart by their unit.
       dimensions: [molar_energy, specific_energy]
       compare_by: [species, energy_input, system_boundary]
+      maturity: provisional
+    power_density:
+      description: The electric power a cell or a stack delivers (or takes) divided by its active area (W/cm2, mW/cm2),
+        at a stated point of its operation; a peak (maximum) power density is the value at the maximum of a power curve,
+        said in its definition, and a power density at a stated current or voltage names the point (at). A power per
+        catalyst mass (W/g) is a power of its own.
+      dimensions: [power_per_area]
+      denominator:
+        description: The active (geometric) area of the cell or electrode the power is divided by.
+        dimensions: [area]
+      maturity: provisional
+    power:
+      description: An electric power delivered or taken (a cell's or a stack's output, W), not divided by an area or a
+        mass; a heating or a discharge power is the property of its own experiment.
+      dimensions: [power]
+      maturity: provisional
+    electric_resistance:
+      description: A resistance (Ω), of a cell, a component or a contact; its definition says which (the
+        high-frequency, ohmic, charge-transfer, mass-transport or shorting resistance) and how it was found (an
+        impedance fit, a current interrupt). A resistance multiplied by an area is an area_specific_resistance.
+      dimensions: [electric_resistance]
+      maturity: provisional
+    area_specific_resistance:
+      description: A resistance multiplied by the area it is counted over (Ω cm2, mΩ cm2), as a fuel cell's or an
+        electrolyzer's high-frequency, ohmic, charge-transfer or proton resistance is reported; the definition says
+        which resistance and how it was found (the high-frequency intercept, an impedance fit, a current interrupt).
+        Two resistances of different definitions are two results.
+      dimensions: [area_resistance]
+      maturity: provisional
+    mass_transport_resistance:
+      description: A resistance to the transport of a species through a layer or a cell (s/cm, s/m), the inverse of a
+        mass-transfer coefficient, as a limiting-current analysis gives an oxygen transport resistance; its target is
+        the species and its definition says which part (total, pressure-dependent, pressure-independent).
+      dimensions: [reciprocal_velocity]
+      compare_by: [species]
+      maturity: provisional
+    ionic_conductivity:
+      description: The ionic (proton, hydroxide) conductivity of an electrolyte, a membrane or an ionomer (S/cm, mS/cm),
+        in-plane or through-plane as the definition says, at the temperature and humidity of its experiment; an
+        electronic conductivity is its own kind.
+      dimensions: [electric_conductivity]
+      maturity: provisional
+    electronic_conductivity:
+      description: The electronic conductivity of a solid (a carbon, a gas-diffusion layer, a catalyst layer, a plate),
+        in-plane or through-plane as the definition says (S/cm).
+      dimensions: [electric_conductivity]
+      maturity: provisional
+    ion_exchange_capacity:
+      description: The ion-exchanging groups of an ionomer or a membrane per mass of dry polymer (mmol/g, meq/g of a
+        monovalent group), by titration or from the structure as the definition says.
+      dimensions: [amount_per_mass]
+      maturity: provisional
+    water_uptake:
+      description: The water a membrane or an ionomer takes up, as a share of its dry mass (or a volume share, as the
+        basis says), dimensionless; it can exceed 100 %. Water molecules per ionic group (λ) is a ratio.
+      dimensions: [dimensionless]
+      maturity: provisional
+    swelling_ratio:
+      description: The change of a membrane's dimension (in-plane, through-plane or volume, as the definition says) on
+        taking up water, relative to the dry dimension, dimensionless.
+      dimensions: [dimensionless]
+      maturity: provisional
+    porosity:
+      description: The share of a layer's or a solid's volume that is pore space (a catalyst layer, a gas-diffusion
+        layer, a support), dimensionless; the method (porosimetry, tomography, from thickness and loading) is its
+        definition.
+      dimensions: [dimensionless]
+      share: true
+      maturity: provisional
+    tortuosity:
+      description: The ratio of the effective path length through a porous medium to its thickness, or the factor by
+        which its structure reduces transport, as the definition says; dimensionless and at least one.
+      dimensions: [dimensionless]
+      maturity: provisional
+    pore_size:
+      description: A pore diameter or width (the mean, the mode, or the peak of a pore-size distribution), by
+        physisorption (BJH, NLDFT), mercury porosimetry or imaging, which the definition says.
+      dimensions: [length]
+      maturity: provisional
+    contact_angle:
+      description: The contact angle of a liquid (water, unless the definition says otherwise) on a surface (°),
+        static, advancing or receding as the definition says.
+      dimensions: [dimensionless]
+      maturity: provisional
+    tafel_slope:
+      description: The potential change per decade of current (mV/dec) of a Tafel analysis, over the potential or
+        current range its definition states.
+      dimensions: [electric_potential]
+      maturity: provisional
+    overpotential:
+      description: An electrode potential minus the equilibrium potential of a stated reaction (its definition), at a
+        stated current density (at); it needs no reference scale but depends on the equilibrium potential taken.
+      dimensions: [electric_potential]
+      maturity: provisional
+    voltage_decay_rate:
+      description: The rate at which a cell voltage or an electrode potential falls during operation at a stated point
+        (µV/h, mV per cycle), over the interval of its producer; a relative decay (% per hour) is a share of its own,
+        and the definition says which.
+      dimensions: [electric_potential_per_time, electric_potential]
+      maturity: provisional
+    electron_transfer_number:
+      description: The number of electrons transferred per molecule of a reactant (the n of an oxygen reduction from a
+        rotating ring-disk or a Koutecky-Levich analysis), dimensionless, as the definition says.
+      dimensions: [dimensionless]
+      maturity: provisional
+    diffusion_coefficient:
+      description: A diffusion coefficient or a permeability of the same dimension (cm2/s) of a species (its target) in
+        a medium the definition names (oxygen in an ionomer, methanol through a membrane).
+      dimensions: [diffusivity]
+      compare_by: [species]
+      maturity: provisional
+    relative_humidity:
+      description: The relative humidity of a gas (its partial pressure of water over the saturation pressure at a
+        stated temperature), dimensionless; the stream (anode or cathode inlet) and the temperature it refers to are
+        stated with it.
+      dimensions: [dimensionless]
+      maturity: provisional
+    stoichiometric_ratio:
+      description: The supply of a reactant (its target, H2 or O2) over what the current consumes (a fuel cell's
+        stoichiometry λ, 1.5 on the anode, 2 on the cathode), dimensionless; the stream says which electrode.
+      dimensions: [dimensionless]
+      compare_by: [species]
+      maturity: provisional
+    electron_binding_energy:
+      description: The binding energy of a core or valence electron, as the position of a photoelectron peak (XPS, eV),
+        its element and level in the definition; an adsorption energy is a reaction_energy.
+      dimensions: [energy]
+      maturity: provisional
+    interplanar_spacing:
+      description: A spacing of lattice planes (d), from a diffraction line or from lattice fringes in a micrograph, its
+        reflection and phase in the definition.
+      dimensions: [length]
+      maturity: provisional
+    lattice_parameter:
+      description: A unit-cell edge (a, b, c) of a crystalline phase, from diffraction or from a calculation, its phase
+        in the definition.
+      dimensions: [length]
+      maturity: provisional
+    wavenumber:
+      description: The position of a band in a vibrational spectrum (IR, Raman, cm-1), its assignment in the definition.
+      dimensions: [wavenumber]
+      maturity: provisional
+    chemical_shift:
+      description: The position of an NMR signal relative to a stated reference (ppm), its nucleus and assignment in the
+        definition.
+      dimensions: [dimensionless]
+      maturity: provisional
+    mechanical_stress:
+      description: A stress a material bears or fails at (a tensile strength, a yield stress, a stress in a constrained
+        membrane, MPa), the test in its definition; never a gas pressure.
+      dimensions: [pressure]
+      maturity: provisional
+    elastic_modulus:
+      description: The ratio of stress to strain in the elastic range (a Young's modulus, MPa, GPa), the test in its
+        definition.
+      dimensions: [pressure]
+      maturity: provisional
+    strain:
+      description: A deformation relative to the original length (an elongation at break, a tensile strain),
+        dimensionless.
+      dimensions: [dimensionless]
+      maturity: provisional
+    viscosity:
+      description: The dynamic viscosity of a liquid or an ink (Pa s, mPa s), at the shear rate and temperature its
+        definition states.
+      dimensions: [dynamic_viscosity]
+      maturity: provisional
+    molar_mass:
+      description: The molar mass of a substance or the number- or weight-average molar mass of a polymer (g/mol,
+        kg/mol), which the definition says.
+      dimensions: [molar_mass]
       maturity: provisional

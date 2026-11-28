@@ -352,6 +352,7 @@ nodes:
           - nitridation
           - sulfidation
           - phosphidation
+          - sulfonation
           - flame_spray_pyrolysis
           - spray_pyrolysis
           - spray_drying
@@ -406,14 +407,16 @@ nodes:
           desilication, linker exchange). Solid and thermal: solid_state_reaction, mechanochemical (milling that
           reacts or alloys), pyrolysis (decomposition in an inert gas; carbonization; a MOF-derived catalyst),
           thermal_shock (seconds-long heating and quenching, carbothermal shock, Joule heating), exsolution (a metal
-          that leaves a host lattice on reduction), carburization, nitridation, sulfidation, phosphidation. Aerosol:
+          that leaves a host lattice on reduction), carburization, nitridation, sulfidation, phosphidation; sulfonation (sulfonic acid groups introduced into a
+          polymer, a carbon or a support by a sulfonating agent, never a sulfidation, which makes a sulfide). Aerosol:
           flame_spray_pyrolysis, spray_pyrolysis, spray_drying. From the vapour or in vacuum:
           chemical_vapor_deposition, atomic_layer_deposition, physical_vapor_deposition (evaporation, sputtering),
           cluster_deposition (size-selected clusters landed on a support), model_surface_preparation (a single
           crystal or thin film cleaned and ordered in vacuum). Electrochemical: electrodeposition, anodization,
           electrospinning. Taking away or structuring: dealloying (a component leached from an alloy), etching,
           exfoliation, hard_templating (nanocasting in a solid template removed afterwards), soft_templating (micelles
-          or block copolymers), coating (dip, spin or washcoating onto a body), shaping (extrusion, pelletizing,
+          or block copolymers), coating (dip, spin, spray or washcoating onto a body; a catalyst ink sprayed, bladed or printed onto a membrane
+          or a gas-diffusion layer), shaping (extrusion, pelletizing,
           granulation with a binder), additive_manufacturing. Physical: laser_ablation, arc_discharge,
           spark_ablation (particles from a spark between two electrodes), arc_melting (an alloy melted from its
           metals in an arc furnace), plasma_synthesis. biological (an organism, enzyme or biomolecular template makes or shapes the solid).
@@ -1852,8 +1855,10 @@ nodes:
     is_a: Sample
     fixed:
       sample_kind: electrode
-    description: A working or counter electrode as a physical assembly (substrate, catalyst layer, binder);
-      its role in an experiment is on USES_ELECTRODE.
+    description: A working, counter, anode or cathode electrode as a physical assembly (substrate or gas-diffusion
+      layer, catalyst layer, binder or ionomer); its role in an experiment is on USES_ELECTRODE. The catalyst specimen it
+      carries is HAS_PART (role catalyst layer) to the CatalystSample, and its ionomer HAS_COMPONENT to the Material
+      with fraction or ratio.
     properties:
       substrate:
         type: text
@@ -1875,6 +1880,18 @@ nodes:
       catalyst_loading:
         type: value
         quantity: loading
+      thickness:
+        type: value
+        quantity: film_thickness
+        maturity: provisional
+        description: The thickness of the electrode's catalyst layer (or of the whole electrode, as the value's
+          definition says), as stated or measured (a cross-section micrograph).
+      porosity:
+        type: value
+        quantity: porosity
+        maturity: provisional
+        description: The pore share of the catalyst layer or of the electrode's porous layers, its method in the
+          value's definition.
   ReferenceElectrode:
     is_a: Instrument
     fixed:
@@ -1913,6 +1930,11 @@ nodes:
         type: value
       conductivity:
         type: value
+      thickness:
+        type: value
+        quantity: film_thickness
+        maturity: provisional
+        description: The thickness of a solid electrolyte (a membrane), dry or wet as the value's definition says.
   ElectrochemicalCell:
     is_a: Instrument
     fixed:
@@ -1932,7 +1954,17 @@ nodes:
         type: text
       compartments:
         type: integer
-    description: 'The cell an electrochemical experiment runs in: its kind, separator and number of compartments.'
+      active_area:
+        type: value
+        maturity: provisional
+        description: The active (geometric) area of the cell or of its membrane electrode assembly (cm2), which a full
+          cell's current and power densities are divided by.
+      cell_count:
+        type: integer
+        maturity: provisional
+        description: The number of cells of a stack (1 for a single cell).
+    description: 'The cell an electrochemical experiment runs in: its kind, separator, number of compartments, active
+      area and, for a stack, number of cells. A flow-field design is a setting (settings) until it recurs.'
   LightSource:
     is_a: Instrument
     fixed:
@@ -2679,6 +2711,16 @@ edges:
     to:
     - Feed
     specializes: HAS_INPUT
+    properties:
+      electrode_side:
+        type: enum
+        maturity: provisional
+        values:
+        - anode
+        - cathode
+        - not_reported
+        description: The electrode a feed goes to in a two-electrode cell (hydrogen to the anode and air to the cathode
+          of a fuel cell, the catholyte of a flow cell); a test with two feeds has a FED_WITH to each.
   CATALYZES:
     description: A source states that a catalyst or an active site catalyzes a reaction. That a site, phase or species
       is active (or a spectator) for a reaction in a stated catalyst state, on stated evidence, is a Claim ABOUT them
@@ -3043,7 +3085,9 @@ edges:
         - not_reported
   USES_ELECTRODE:
     specializes: HAS_INPUT
-    description: An electrode or reference electrode used in an experiment, with its role.
+    description: An electrode or reference electrode used in an experiment, with its role. A driven three-electrode
+      cell has a working, a counter and a reference electrode; a two-electrode cell (a fuel cell, an electrolyzer, a
+      membrane electrode assembly) has an anode and a cathode, where oxidation and reduction take place.
     from:
     - Experiment
     to:
@@ -3056,6 +3100,8 @@ edges:
         - working
         - counter
         - reference
+        - anode
+        - cathode
   IN_ELECTROLYTE:
     specializes: HAS_INPUT
     from:
@@ -3357,6 +3403,40 @@ adds_properties:
         current_normalization: current_normalization
       items:
         type: value
+    cell_operation:
+      type: enum
+      maturity: provisional
+      values:
+      - electrolytic
+      - galvanic
+      - not_reported
+      description: Whether the cell is driven by an applied potential or current (electrolytic, an electrolyzer, a
+        three-electrode test) or delivers power (galvanic, a fuel cell, a metal-air cell). The checklist asks a
+        galvanic test for the conditions a fuel cell is defined by.
+    relative_humidity:
+      type: list
+      quantity: relative_humidity
+      maturity: provisional
+      items:
+        type: value
+      description: The relative humidity of each gas fed (anode and cathode inlet), one value per stream (the value's
+        stream says which), at the temperature its definition gives (the cell's, the humidifier's dew point).
+    stoichiometric_ratio:
+      type: list
+      quantity: stoichiometric_ratio
+      maturity: provisional
+      items:
+        type: value
+      description: The supply of each reactant over what the current consumes (λ), one value per reactant (its target,
+        the stream saying which electrode); a fixed flow is flow_rate instead.
+    back_pressure:
+      type: list
+      quantity: pressure
+      maturity: provisional
+      items:
+        type: value
+      description: The outlet (back) pressure of each side of the cell, one value per stream (anode, cathode), absolute
+        or gauge as stated.
     light_absorber:
       type: enum
       values:
@@ -3781,6 +3861,24 @@ checklist:
           should:
           - USES_ELECTRODE
           - IN_CELL
+      - driving_forces:
+          any_of:
+          - electro
+        cell_operation:
+          any_of:
+          - galvanic
+        maturity: provisional
+        should:
+        - temperature
+        - relative_humidity
+        - back_pressure
+        - stoichiometric_ratio
+        - flow_rate
+        - cell_voltage
+        - current_density
+        edges:
+          should:
+          - FED_WITH
       - driving_forces:
           any_of:
           - photo

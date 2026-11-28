@@ -307,3 +307,18 @@ fixtures:
     error: "is in '%', the value in '1'; nothing is converted"
     reason: A value cites the cell that states it; a Faradaic efficiency recorded as a fraction (0.625) while its
       column holds percent (62.5) says the cell holds what it does not, and no conversion is ever implied.
+  - file: coordinate-without-value.json
+    base: domain/examples/scale-catal/mea-examples/fuel-cell-mea.json
+    error: "a coordinate has value, or lower and upper, not both and not neither"
+    reason: A point read from a curve says where on the curve it lies; a cell voltage whose current density is missing
+      could be any point of the polarization curve, and cannot be told apart from the others of its variable.
+  - file: coordinate-in-another-dimension.json
+    base: domain/examples/scale-catal/mea-examples/fuel-cell-mea.json
+    error: "unit 'V' is electric_potential (M L2 T-3 I-1), not a dimension of current_density"
+    reason: A coordinate is a value of its independent variable, in a unit of that variable's kind; a current density in
+      volts is no current density, so the point would sit nowhere on the curve.
+  - file: area-specific-resistance-in-ohm.json
+    base: domain/examples/scale-catal/mea-examples/fuel-cell-mea.json
+    error: "not a dimension of area_specific_resistance"
+    reason: An area-specific resistance is a resistance times the area it is counted over (Ω cm2); a value in mΩ leaves
+      the area out, so it is a resistance of its own kind and never compared with the cell's HFR in mΩ cm2.
