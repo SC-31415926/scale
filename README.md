@@ -205,7 +205,7 @@ named `scale-graph` until 0.1.0 and is `scale-catal` from 0.2.0 on (a breaking c
 | scale-catal 0.8.2 (frozen) | `bda8a94c9a16841beddf4f52a94c40bf4903d4f63593258089c3f3a3c4d6553b` |
 | scale-catal 0.8.3 (frozen) | `b6f276168d3346d4c9acf0da518a6c9e0fc0cb470c83c284aaf59824b29c2787` |
 | scale-catal 0.8.4 (frozen) | `7e479bc0027e13117e520695aa9cef4b5d141c8f6e3c4e8f787e4fd115dec026` |
-| scale-catal 0.8.5 | `24347e9a3e8fa7dcef4014ce411a0df37e67a2ff6ba450acf13e6de093d049d2` |
+| scale-catal 0.8.5 | `1585de0bf90c1f8a87745ffa22e8ad5501395274a89f1742b15452568881fb8d` |
 
 </details>
 

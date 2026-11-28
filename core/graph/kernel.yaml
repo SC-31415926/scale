@@ -3027,6 +3027,8 @@ quantities:
     electric_potential_per_time: M L2 T-4 I-1
     dynamic_viscosity: M L-1 T-1
     molar_mass: M N-1
+    power_per_mass: L2 T-3
+    power_per_volume: M L-1 T-3
   units:
     description: |
       The symbols a unit is read from. A unit is read as the source prints it: SI prefixes before the prefixed
@@ -4171,13 +4173,14 @@ quantities:
       maturity: provisional
     power_density:
       description: The electric power a cell or a stack delivers (or takes) divided by its active area (W/cm2, mW/cm2),
-        at a stated point of its operation; a peak (maximum) power density is the value at the maximum of a power curve,
-        said in its definition, and a power density at a stated current or voltage names the point (at). A power per
-        catalyst mass (W/g) is a power of its own.
-      dimensions: [power_per_area]
+        its mass (W/kg, a gravimetric or specific power, per stack or per catalyst mass as the basis says) or its volume
+        (W/L, W/m3, a volumetric power density), kept apart by the unit, at a stated point of its operation; a peak
+        (maximum) power density is the value at the maximum of a power curve, said in its definition, and a power
+        density at a stated current or voltage names the point (at).
+      dimensions: [power_per_area, power_per_mass, power_per_volume]
       denominator:
-        description: The active (geometric) area of the cell or electrode the power is divided by.
-        dimensions: [area]
+        description: The active (geometric) area, the mass or the volume the power is divided by.
+        dimensions: [area, mass, volume]
       maturity: provisional
     power:
       description: An electric power delivered or taken (a cell's or a stack's output, W), not divided by an area or a

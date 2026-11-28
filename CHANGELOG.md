@@ -455,7 +455,7 @@
   From a gap report of 71 curated MEA papers (fuel cells, electrolyzers). Kernel: a value says where on a series it
   lies (`at`, a list of `coordinate`: the independent variable, its number or range and unit), so that the cell voltage
   at 0.2 and at 1.0 A/cm2 of one polarization curve are two results, not an ambiguous repetition (`at` joins what tells
-  results apart); 31 quantity kinds (power_density, power, electric_resistance, area_specific_resistance,
+  results apart); 31 quantity kinds (power_density (per area, mass or volume), power, electric_resistance, area_specific_resistance,
   mass_transport_resistance, ionic_conductivity, electronic_conductivity, ion_exchange_capacity, water_uptake,
   swelling_ratio, porosity, tortuosity, pore_size, contact_angle, tafel_slope, overpotential, voltage_decay_rate,
   electron_transfer_number, diffusion_coefficient, relative_humidity, stoichiometric_ratio, electron_binding_energy,
