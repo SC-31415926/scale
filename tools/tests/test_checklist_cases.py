@@ -211,7 +211,9 @@ def test_describe_prints_the_cases_and_keeps_every_property(cand):
 def test_the_semantic_diff_compares_cases(tmp_path, cand):
     def tighten(ck):
         ck["labels"]["CatalyticTest"]["when"][2]["must"].append("electrode_potential")
-        ck["labels"]["CatalyticTest"]["when"][6]["values"]["light_absorber"] = ["photoelectrode"]
+        ep = next(x for x in ck["labels"]["CatalyticTest"]["when"]
+                  if x.get("driving_forces") == {"all_of": ["electro", "photo"]})   # by its forces, not its place
+        ep["values"]["light_absorber"] = ["photoelectrode"]
     d = diff_specs(cand, pgraph.load_spec(_variant(tmp_path, tighten)))
     assert "profiles.catalysis CatalyticTest when driving_forces any_of [electro] requires electrode_potential" in d["narrowed"]
     assert any("when driving_forces all_of [electro, photo] light_absorber values" in x for x in d["narrowed"])
