@@ -45,6 +45,7 @@ STEPS: dict[str, tuple[str, str]] = {
     "0.8.2": ("0.8.3", 'HAS_INPUT.synthesis_function gains halogen_source (an input that supplies a halogen incorporated into the material); nothing to rewrite'),
     "0.8.3": ("0.8.4", 'evidence.dataset_cell (a cell of a tabular Dataset by row key or position) and Dataset.table (profile scale_csv_v1, primary key, typed columns with their Variable, unit and basis); additive, provisional'),
     "0.8.4": ("0.8.5", 'MEA gap report: points on a curve (value.at), 31 quantity kinds, electrode roles anode and cathode, cell and membrane geometry, fuel-cell conditions; additive'),
+    "0.8.5": ("0.8.6", 'MEA checkpoint 1 (165 papers): general kinds (time, length, mass, volume, count, frequency, velocity, diffraction_angle), electric_charge, capacitance and electric_resistivity with the coulomb and the farad read in compound units (degree_space reading), Experiment reactant_utilization, ElectrochemicalCell clamping_pressure'),
 }
 
 
