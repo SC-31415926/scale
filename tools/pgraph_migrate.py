@@ -46,6 +46,7 @@ STEPS: dict[str, tuple[str, str]] = {
     "0.8.3": ("0.8.4", 'evidence.dataset_cell (a cell of a tabular Dataset by row key or position) and Dataset.table (profile scale_csv_v1, primary key, typed columns with their Variable, unit and basis); additive, provisional'),
     "0.8.4": ("0.8.5", 'MEA gap report: points on a curve (value.at), 31 quantity kinds, electrode roles anode and cathode, cell and membrane geometry, fuel-cell conditions; additive'),
     "0.8.5": ("0.8.6", 'MEA checkpoint 1 (165 papers): general kinds (time, length, mass, volume, count, frequency, velocity, diffraction_angle), electric_charge, capacitance and electric_resistivity with the coulomb and the farad read in compound units (degree_space reading), Experiment reactant_utilization, ElectrochemicalCell clamping_pressure'),
+    "0.8.6": ("0.8.7", 'MEA checkpoint 2: area, scan rate, hydration and coordination numbers, bond length, density, scattering vector, volumetric current density, mass emission rate per area'),
 }
 
 
