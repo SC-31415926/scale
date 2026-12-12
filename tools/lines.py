@@ -247,12 +247,14 @@ class Lines:
         return self.plain(v, kind, item)
 
     def plain(self, v: str, kind: str | None, item: str | None = None):
-        """A literal; a reference to a record (``of=test/t1``) as the record's full id."""
+        """A literal; a reference to a record (``of=test/t1``) as the record's full id; one word for a list property
+        as a list of it."""
         x = self.literal(v)
         if kind == "ref" and isinstance(x, str):
             return self.b.rid(x)
-        if kind == "list" and item == "ref":
-            return [self.b.rid(y) if isinstance(y, str) else y for y in (x if isinstance(x, list) else [x])]
+        if kind == "list":
+            x = x if isinstance(x, list) else [x]
+            return [self.b.rid(y) if item == "ref" and isinstance(y, str) else y for y in x]
         return x
 
     # ------------------------------------------------------------------ lines
