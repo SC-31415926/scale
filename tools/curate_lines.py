@@ -8,8 +8,9 @@ Code does the reading and the checking; the model writes lines (:mod:`scale.line
 1. **Context, in code.** The page texts as numbered sentences, the document map's tables with numbered rows, a card
    of the schema's labels, properties and links, and the line format with what is not a value
    (``skills/curate-corpus/references/lines.md``).
-2. **Registry (one call).** Every record of the source as a record line (id, label, evidence, name), under the
-   section that will describe it. It is compiled at once; its problems go back to the model with their lines.
+2. **Registry (one call).** Every record of the source as a record line (id, label, evidence, name and the other
+   properties its label requires), under the section that will describe it. It is compiled at once; its problems,
+   and a required property it lacks, go back to the model with their lines.
 3. **Sections (one call each, in parallel).** Each section writes the properties, values and links of its records
    (:data:`SECTIONS`, named by what a source reports, not by one field's kind of test).
 4. **Fix (a call per section with problems).** Everything is compiled into one build; each section's problems go back
@@ -37,7 +38,7 @@ from typing import Callable
 
 from . import curate, docmap, pgraph
 from .build import Builder
-from .lines import compile_lines, split_top
+from .lines import compile_lines, expand, split_top
 
 Model = Callable[[list[dict]], str]
 
@@ -94,7 +95,8 @@ def tables_text(folder: Path) -> str:
 def schema_card(spec: dict, labels: list[str] = CARD_LABELS) -> str:
     names = [x for x in labels if x in spec["nodes"]]
     d = pgraph.describe(spec, names)
-    out = []
+    common = spec["common"]["node"].get("required") or []
+    out = [f"Every record: {', '.join(common)} (required)."] if common else []
     for name, lab in d["labels"].items():
         desc = (lab.get("description") or "").split(". ")[0]
         req = f" (required: {', '.join(lab['required'])})" if lab.get("required") else ""
@@ -105,6 +107,25 @@ def schema_card(spec: dict, labels: list[str] = CARD_LABELS) -> str:
              for k, e in sorted(spec["edges"].items())
              if set(e.get("from") or []) & keep and set(e.get("to") or []) & keep]
     return "\n".join(out + ["", "Links (type: from -> to, among these labels):"] + links)
+
+
+def missing_required(b: Builder, text: str) -> list[str]:
+    """Each record written by ``text`` without a property its label requires, named by its record line."""
+    common = b.spec["common"]["node"].get("required") or []
+    first: dict[str, int] = {}
+    for ln, line in enumerate(text.splitlines(), 1):
+        tok = line.split()
+        if len(tok) >= 2 and "/" in tok[0] and re.fullmatch(r"[A-Z]\w*", tok[1]):
+            for rid, _ in expand(tok[0]):
+                first.setdefault(b.rid(rid), ln)
+    out = []
+    for rid, n in b.nodes.items():
+        need = list(common) + list(b.spec["nodes"].get(n["label"], {}).get("required") or [])
+        lack = [k for k in dict.fromkeys(need) if k not in n["props"]]
+        if lack:
+            out.append(f"line {first.get(rid, 0)}: {rid.rsplit('/', 2)[-2]}/{rid.rsplit('/', 1)[-1]} has no "
+                       f"{', '.join(lack)} (required for a {n['label']})")
+    return out
 
 
 def rules(repo: Path) -> str:
@@ -158,7 +179,8 @@ class Run:
                         "Claim's statement or a Variable's scale), nothing else: no other properties, values or links "
                         "yet. Put each under the section that will describe it, headed by its name:\n" + heads)
         for k in range(self.fix_rounds):
-            problems = compile_lines(Builder(self.folder, self.repo), text)
+            b = Builder(self.folder, self.repo)
+            problems = compile_lines(b, text) + missing_required(b, text)
             if not problems:
                 break
             text = self.fix("registry", text, problems, k + 1)
@@ -191,7 +213,9 @@ class Run:
         return self.ask(f"{name}.fix{round_}", f"Your lines for **{name}** (numbered):\n```\n{numbered}\n```\nThey have "
                         "these problems, each naming its line:\n" + "\n".join(f"- {p}" for p in problems)
                         + "\n\nWrite the whole section again, without the line numbers, with every problem fixed. "
-                          "Where a value is not in the source, leave the line out rather than guess.")
+                          "A property 'written twice with two values' was given already (by the registry or another "
+                          "line): keep one value, and leave it out of a line that repeats a record. Where a value is "
+                          "not in the source, leave the line out rather than guess.")
 
     def compile_all(self, registry: str, texts: dict[str, str]) -> tuple[Builder, dict[str, list[str]]]:
         b = Builder(self.folder, self.repo)

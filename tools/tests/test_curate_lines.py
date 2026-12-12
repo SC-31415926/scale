@@ -32,8 +32,8 @@ class Scripted:
     """Answers each call by its task: the registry, a section, or a fix of a section."""
 
     def __init__(self, sid):
-        s = sid
-        self.registry = f"## materials\ncatalyst/cu Catalyst @{s} | name=\"Cu/ZnO\"\n## tests\n" \
+        s = self.sid = sid
+        self.registry = f"## materials\ncatalyst/cu Catalyst @{s}\n## tests\n" \
                         f"test/t1 CatalyticTest @{s} | name=\"test at 250 °C\"\n## claims\n"
         self.sections = {
             "tests": f"test/t1 CatalyticTest @{s} | test_kind=activity\n.conditions.temperature = 250 °C @{s}\n"
@@ -49,6 +49,9 @@ class Scripted:
         self.seen.append(messages)
         if "List every record" in task:
             return "```\n" + self.registry + "```"
+        if "Your lines for **registry**" in task:                          # its record had no name
+            assert "line 2: catalyst/cu has no name (required for a Catalyst)" in task
+            return "```\n" + self.registry.replace(f"Catalyst @{self.sid}", f"Catalyst @{self.sid} | name=\"Cu/ZnO\"") + "```"
         for name in SECTIONS:
             if f"Your lines for **{name}**" in task:
                 assert "line 1:" in task                                       # the problems, by line
@@ -70,7 +73,7 @@ def test_a_source_is_curated_by_registry_sections_and_fixes_and_a_section_that_s
     assert list(summary["left_out"]) == ["claims"] and "Claimm" in summary["left_out"]["claims"][0]
     assert list(summary["failed"]) == ["characterization"] and "no text" in summary["failed"]["characterization"]
     labels = [c["label"] for c in summary["calls"]]
-    assert labels[0] == "registry" and set(SECTIONS) <= set(labels)
+    assert labels[:2] == ["registry", "registry.fix1"] and set(SECTIONS) <= set(labels)
     assert {"results.fix1", "claims.fix1", "claims.fix2"} <= set(labels) and "tests.fix1" not in labels
     doc = json.loads(next(folder.glob("*.graph.json")).read_text())
     test = next(n for n in doc["nodes"] if n["id"].endswith("/test/t1"))
