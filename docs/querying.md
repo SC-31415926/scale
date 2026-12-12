@@ -555,15 +555,15 @@ A plan's leading edge steps run on GRAPH, the rest on SCALE's own engine, with t
 link type (and those that specialize it) in one direction or both, to a record of a label or any record, optionally,
 naming the link or not, and bind a new variable; a step with `hops`, `where` or `edge_where`, a join on a variable
 already bound, a required step from an optional variable and every step after such a one run on SCALE's engine, on the
-rows GRAPH gives. GRAPH matches those steps as one tree pattern on the document's projection (one per loaded document,
-built when first needed, the same one a graph computation on the whole document uses) and returns every row and each
+rows GRAPH gives. GRAPH matches those steps as one tree pattern on the document's projection (one per loaded document
+and day, built when the first plan needs it) and returns every row and each
 step's counts in one request; the rows come back in SCALE's order (the matched records by id, then each step's links
 by id) and the stages (`rows_in`, `rows_out`, `unbound`) count what SCALE's step-by-step expansion counts. Values,
 filters, rules, comparisons, evidence and the result are SCALE's on both engines.
 
 - **Choosing the engine.** `SCALE_QUERY_ENGINE=scale` runs every step on SCALE's engine; `graph`, the default, uses
-  GRAPH where it is installed at the pinned version. Without it, or when GRAPH cannot complete a request (a limit),
-  the steps run on SCALE's engine. The browser explorer runs SCALE's engine.
+  GRAPH where it is installed at the pinned version. Without it, when GRAPH cannot complete a request (a limit) or
+  cannot project the document (a link without an id, an id used twice), the steps run on SCALE's engine. The browser explorer runs SCALE's engine.
 - **The same answer.** The tests run the competency questions and chains over every link type of the committed
   graphs on both engines and compare the whole result, field by field (`tools/tests/test_graph_query_engine.py`).
 

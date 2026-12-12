@@ -399,13 +399,15 @@ class Graph:
     @property
     def prepared(self):
         """The document's GRAPH projection (:func:`graphcompute.prepare`, the whole document), built when first asked
-        for and kept: what :mod:`graphquery` runs a plan's steps on, and a whole-document graph computation reuses."""
-        if getattr(self, "_prepared", None) is None:
+        for and kept for the day it was built on (the access it binds depends on the date): what :mod:`graphquery`
+        runs a plan's steps on. Raises what ``prepare`` raises for a document it cannot project."""
+        day = pgraph.embargo_day(None, pgraph.embargo_today(), "date")
+        kept = getattr(self, "_prepared", None)
+        if kept is None or kept[0] != day:
             from . import graphcompute
-            day = pgraph.embargo_day(None, pgraph.embargo_today(), "date")
-            self._prepared = graphcompute.prepare(self.doc, self.spec, None, day, digest=self.digest,
-                                                  access=self.access(day))
-        return self._prepared
+            kept = self._prepared = (day, graphcompute.prepare(self.doc, self.spec, None, day, digest=self.digest,
+                                                               access=self.access(day)))
+        return kept[1]
 
     def is_a(self, nid: str, label: str) -> bool:
         n = self.nodes.get(nid)

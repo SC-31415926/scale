@@ -19,7 +19,8 @@ the answer itself stay SCALE's (docs/querying.md, "How plans are run").
   to that step, and for an optional step ``unbound``, the rows it leaves unbound.
 * **When it runs.** Wherever the pinned runtime is installed (``SCALE_QUERY_ENGINE``: ``graph``, the default, or
   ``scale`` for SCALE's own expansion everywhere). Without it, or when GRAPH cannot complete a request (a limit), the
-  steps run on SCALE's engine, with the same answer.
+  steps run on SCALE's engine, with the same answer; so do they for a document GRAPH cannot project (a link without
+  an id or type, an id used twice), which SCALE's engine reads as it always did.
 """
 
 from __future__ import annotations
@@ -98,12 +99,18 @@ def run_steps(g, root: str, rows: list[dict], steps: list[dict], label: str | No
     from . import graphcompute
     from .pgraph_query import edge_names
     gr = graphcompute.runtime()
-    prep = g.prepared
+    try:
+        prep = g.prepared
+    except Exception:                       # a document GRAPH cannot project (a link without an id, an id used
+        return None                         # twice): SCALE's engine runs the steps, as it always did
     by_root = {r[root]: r for r in rows}
     if len(by_root) != len(rows):
         return None                         # the match never binds a record twice; anything else is SCALE's to run
     req = _request(root, {"node_types": [label]} if label else {"nodes": list(by_root)}, steps)
-    res = gr.execute(prep.projection, {**req, "projection": prep.projection.identity})
+    try:
+        res = gr.execute(prep.projection, {**req, "projection": prep.projection.identity})
+    except Exception:                       # execute reports a request's problems in its result; anything else is
+        return None                         # GRAPH's, and SCALE's engine answers
     if res.status != gr.COMPLETED:
         return None
     table, prefixes = res.answer.get("table"), res.answer.get("prefixes")

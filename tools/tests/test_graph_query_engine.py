@@ -46,8 +46,8 @@ def _variants(plan: dict):
 
 
 def _chains(doc: dict, spec: dict) -> list[dict]:
-    """Every one- and two-step chain over the link types a document uses, both ways and through the type each one
-    specializes, matched by the labels at their ends."""
+    """Every one-step chain over the link types a document uses, both ways and through the type each one specializes,
+    matched by the labels at their ends, and every two-step chain that starts with an outgoing one."""
     label = {n["id"]: n["label"] for n in doc["nodes"]}
     seen, plans, out_of = set(), [], {}
     for e in doc["links"]:
@@ -151,3 +151,11 @@ def test_without_graph_or_past_its_limits_scale_runs_the_steps_with_the_same_ans
     monkeypatch.undo()
     monkeypatch.setattr(graphquery, "LIMITS", {"max_results": 0, "max_expansions": 10**10})   # GRAPH interrupted
     assert _both(monkeypatch, doc, spec, _plan(doc))[1] == a
+
+
+def test_a_document_graph_cannot_project_is_answered_by_scale(monkeypatch):
+    doc, spec = _example()
+    doc = copy.deepcopy(doc)
+    doc["links"].append(dict(doc["links"][0]))         # a link id used twice: GRAPH refuses to project it
+    a, b = _both(monkeypatch, doc, spec, _plan(doc))
+    assert a == b and '"error"' not in b[:20]
