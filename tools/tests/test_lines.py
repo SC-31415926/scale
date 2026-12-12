@@ -51,10 +51,11 @@ USE test/run-cuzn
 .conditions.rate_constant = tab1:2:2 s-1
 .conditions.pressure_drop = NR not_stated_in_source
 var/k Variable @{s} | name="rate constant"; scale=nominal; of=test/run-cu
+prep/cop Preparation @{s} | name="coprecipitation"; preparation_methods=wet_impregnation
 """
     res = run(folder, lines, REPO)
     assert res["problems"] == [] and res["written"], res
-    assert (res["records"], res["links"]) == (5, 2)
+    assert (res["records"], res["links"]) == (6, 2)
     doc = json.loads(next(folder.glob("*.graph.json")).read_text())
     by = {n["id"].rsplit("/", 2)[-2] + "/" + n["id"].rsplit("/", 1)[-1]: n for n in doc["nodes"]}
     cu, cuzn = by["test/run-cu"], by["test/run-cuzn"]
@@ -68,6 +69,7 @@ var/k Variable @{s} | name="rate constant"; scale=nominal; of=test/run-cu
              if lk["type"] == "EXAMINES"}
     assert links == {("run-cu", "cu"), ("run-cuzn", "cuzn")}         # paired, not every pair
     assert by["var/k"]["props"]["of"] == cu["id"]                     # a reference as the record's full id
+    assert by["prep/cop"]["props"]["preparation_methods"] == ["wet_impregnation"]     # one word for a list
     assert curate.check(folder, REPO, derive_links=True)["errors"] == []
 
 
