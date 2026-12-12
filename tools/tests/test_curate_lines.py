@@ -34,7 +34,7 @@ class Scripted:
     def __init__(self, sid):
         s = self.sid = sid
         self.registry = f"## materials\ncatalyst/cu Catalyst @{s}\n## tests\n" \
-                        f"test/t1 CatalyticTest @{s} | name=\"test at 250 °C\"\n## claims\n"
+                        f"test/t1 CatalyticTest @{s} | name=\"test at 250 °C\"; test_kind=activity\n## claims\n"
         self.sections = {
             "tests": f"test/t1 CatalyticTest @{s} | test_kind=activity\n.conditions.temperature = 250 °C @{s}\n"
                      f"> EXAMINES catalyst/cu @{s}",
