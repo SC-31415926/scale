@@ -49,10 +49,12 @@ test/run-{{cu,cuzn}} CatalyticTest @{s} | name="run over {{1}}"
 > EXAMINES catalyst/{{cu,cuzn}} @{s}
 USE test/run-cuzn
 .conditions.rate_constant = tab1:2:2 s-1
+.conditions.pressure_drop = NR not_stated_in_source
+var/k Variable @{s} | name="rate constant"; scale=nominal; of=test/run-cu
 """
     res = run(folder, lines, REPO)
     assert res["problems"] == [] and res["written"], res
-    assert (res["records"], res["links"]) == (4, 2)
+    assert (res["records"], res["links"]) == (5, 2)
     doc = json.loads(next(folder.glob("*.graph.json")).read_text())
     by = {n["id"].rsplit("/", 2)[-2] + "/" + n["id"].rsplit("/", 1)[-1]: n for n in doc["nodes"]}
     cu, cuzn = by["test/run-cu"], by["test/run-cuzn"]
@@ -65,6 +67,7 @@ USE test/run-cuzn
     links = {(lk["source"].rsplit("/", 1)[-1], lk["target"].rsplit("/", 1)[-1]) for lk in doc["links"]
              if lk["type"] == "EXAMINES"}
     assert links == {("run-cu", "cu"), ("run-cuzn", "cuzn")}         # paired, not every pair
+    assert by["var/k"]["props"]["of"] == cu["id"]                     # a reference as the record's full id
     assert curate.check(folder, REPO, derive_links=True)["errors"] == []
 
 
@@ -102,9 +105,10 @@ test/t1 CatalyticTest @{s} | name="t1"; test_kind=activity
 > EXAMINES catalyst/nowhere @{s}
 USE test/none
 DEFAULT CatalyticTest
+.conditions.flow = NR (values are only plotted)
 """
     res = run(folder, lines, REPO)
     assert not res["written"]
     lines_named = sorted({int(p.split(":")[0].split()[1]) for p in res["problems"]})
-    assert lines_named == [2, 3, 4, 5, 6, 8, 9, 10, 11], res["problems"]
+    assert lines_named == [2, 3, 4, 5, 6, 8, 9, 10, 11, 12], res["problems"]
     assert next(folder.glob("*.graph.json")).read_text() == before
