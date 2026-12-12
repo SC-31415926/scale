@@ -150,7 +150,12 @@ class Lines:
         if len(head) >= 2 and head[0] == '"' and head[-1] == '"':
             return self.b.T(head[1:-1], *ev, **fields)
         if head == "NR" or head.startswith("NR "):
-            return self.b.NR(head[2:].strip() or "not_stated_in_source", **fields)
+            reason = head[2:].strip() or "not_stated_in_source"
+            allowed = ((self.b.spec.get("value") or {}).get("fields") or {}).get("missing_reason", {}).get("values")
+            if allowed and reason not in allowed:
+                self.problem(f"NR {reason[:40]!r}: the reason is one of {allowed}; an explanation goes in note=\"...\"")
+                return None
+            return self.b.NR(reason, **fields)
         m = CELL.match(head)
         if m:
             col = int(m.group(3)) if m.group(3).isdigit() else m.group(3)
@@ -231,14 +236,24 @@ class Lines:
             if not re.fullmatch(r"[A-Za-z_]\w*", k):
                 self.problem(f"field name {k[:30]!r} is not a property name")
                 continue
-            out[k] = self.typed(v, (declared.get(k) or {}).get("type"), ev)
+            d = declared.get(k) or {}
+            out[k] = self.typed(v, d.get("type"), ev, (d.get("items") or {}).get("type"))
         return out
 
-    def typed(self, v: str, kind: str | None, ev: list):
+    def typed(self, v: str, kind: str | None, ev: list, item: str | None = None):
         if kind == "value":
             head, own, flds = self.head_ev(v, ev)
             return self.value(head, own, self.fields(flds, None, own))
-        return self.literal(v)
+        return self.plain(v, kind, item)
+
+    def plain(self, v: str, kind: str | None, item: str | None = None):
+        """A literal; a reference to a record (``of=test/t1``) as the record's full id."""
+        x = self.literal(v)
+        if kind == "ref" and isinstance(x, str):
+            return self.b.rid(x)
+        if kind == "list" and item == "ref":
+            return [self.b.rid(y) if isinstance(y, str) else y for y in (x if isinstance(x, list) else [x])]
+        return x
 
     # ------------------------------------------------------------------ lines
     def line(self, raw: str) -> None:
@@ -318,7 +333,7 @@ class Lines:
                     extra = {"id": _sub(vid, parts)} if vid else {}
                     self.b.ADD(rid, prop, self.value(head, ev, {**self.fields(flds, None, ev), **extra}))
                 else:
-                    words = self.literal(head if head.startswith("[") else f"[{head}]")
+                    words = self.plain(head if head.startswith("[") else f"[{head}]", "list", item)
                     self.b.ADD(rid, prop, *words)
             elif vid:
                 self.problem(f".{prop}[{vid}]: {prop} is not a list property of {node['label']}")
@@ -327,7 +342,7 @@ class Lines:
             else:
                 if flds:
                     self.problem(f".{prop}: a {kind or 'plain'} property takes no fields after '|'")
-                self.b.SET(rid, prop, self.literal(head), *ev)
+                self.b.SET(rid, prop, self.plain(head, kind, item), *ev)
 
     def _link(self, typ: str, src: str, tgt: str, rest: str) -> None:
         head, ev, flds = self.head_ev(rest, [])
