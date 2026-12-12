@@ -90,3 +90,5 @@ def test_a_source_is_curated_by_registry_sections_and_fixes_and_a_section_that_s
 def test_the_lines_are_taken_from_a_fenced_block():
     assert fences("Here you are:\n```text\na/b Catalyst\n```\nDone.") == "a/b Catalyst"
     assert fences("a/b Catalyst") == "a/b Catalyst"
+    assert fences("``` Lines\na/b Catalyst\n```") == "a/b Catalyst"                  # a fence with a word after it
+    assert fences("```\na/b Catalyst") == "a/b Catalyst"                                # a fence never closed

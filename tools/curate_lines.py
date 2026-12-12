@@ -138,8 +138,9 @@ def rules(repo: Path) -> str:
 
 def fences(text: str) -> str:
     """The lines of an answer: a fenced block's content when there is one, else the answer."""
-    m = re.findall(r"```[a-z]*\n(.*?)```", text, re.S)
-    return "\n".join(m).strip() if m else text.strip()
+    m = re.findall(r"```[^\n]*\n(.*?)```", text, re.S)
+    body = "\n".join(m) if m else text
+    return "\n".join(x for x in body.splitlines() if not x.strip().startswith("```")).strip()
 
 
 # ------------------------------------------------------------------------------------------------ the run
