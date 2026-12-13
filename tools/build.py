@@ -77,7 +77,13 @@ class Builder:
 
     # ---------------------------------------------------------------- evidence
     def _sentence(self, sid, around=None) -> dict | None:
-        """One evidence item: a sentence id, or a list of consecutive ids of one page."""
+        """One evidence item: a sentence id, or a list of consecutive ids of one page; or an evidence item made
+        elsewhere (a figure reading: kind and locator given), kept as it is with the source added."""
+        if isinstance(sid, dict):
+            if not (sid.get("kind") and sid.get("locator")):
+                self._problem(f"an evidence item needs a kind and a locator: {sid}")
+                return None
+            return {**sid, "source": self.source}
         ids = [str(x).strip() for x in sid] if isinstance(sid, (list, tuple)) else str(sid).strip()
         bad = [x for x in (ids if isinstance(ids, list) else [ids]) if not SID.match(x)]
         if bad:
