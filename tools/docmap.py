@@ -62,8 +62,8 @@ from .util import ScaleError, load_doc, match_text, sha256_file, write_canonical
 
 FORMAT = "scale-docmap/1"
 CAPTION = re.compile(r"^(?P<supp>(?:Supplementary|SUPPLEMENTARY|Supp\.)\s+)?(?P<kind>Fig(?:ure)?\.?|FIG(?:URE)?\.?|"
-                     r"Table|TABLE)\s*(?P<s>S?)(?P<n>\d+)\b(?P<rest>.*)$")
-SEPARATOR = re.compile(r"^\s*([.:|]|\(\s*cont|$)", re.I)
+                     r"Table|TABLE)\s*(?P<s>S?)(?P<n>\d+|[IVXL]+(?=\s*(?:[.:|—–]|$)))\b(?P<rest>.*)$")
+SEPARATOR = re.compile(r"^\s*([.:|—–]|\(\s*cont|$)", re.I)
 CONTINUED = re.compile(r"^\s*[.:|]?\s*\(?\s*cont(?:inued|\.|'d)?\b", re.I)
 PAGE_HEAD = re.compile(r"^\[page ([^\]]+)\]\s*$", re.M)
 EDGE = 0.06            # the top and bottom bands of a page (running heads, folios): never part of a figure
@@ -140,11 +140,22 @@ def _body_size(doc) -> float:
 
 def _first_sentence(text: str, n: int = 220) -> str:
     """The caption's label and title sentence ("Figure 3. Conversion versus temperature.")."""
-    m = re.match(r"^((?:Supplementary\s+|Supp\.\s+)?(?:Fig(?:ure)?\.?|FIG(?:URE)?\.?|Table|TABLE)\s*S?\d+\s*[|.:]?\s*)(.*)$",
-                 text)
+    m = re.match(r"^((?:Supplementary\s+|Supp\.\s+)?(?:Fig(?:ure)?\.?|FIG(?:URE)?\.?|Table|TABLE)\s*S?(?:\d+|[IVXL]+)"
+                 r"\s*[|.:—–]?\s*)(.*)$", text)
     label, rest = (m.group(1), m.group(2)) if m else ("", text)
     m2 = re.match(r"(.+?[^A-Z]\.)(\s|$)", rest[:n * 2])
     return " ".join((label + (m2.group(1) if m2 else rest)).split())[:n]
+
+
+ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50}
+
+
+def _number(n: str) -> int:
+    """A printed figure or table number: 3, or a Roman numeral (III, XIV) as older papers number their tables."""
+    if n.isdigit():
+        return int(n)
+    v = [ROMAN[c] for c in n.upper()]
+    return sum(-a if i + 1 < len(v) and a < v[i + 1] else a for i, a in enumerate(v))
 
 
 def _captions(lines, body, si: bool) -> list[dict]:
@@ -163,7 +174,7 @@ def _captions(lines, body, si: bool) -> list[dict]:
         kind = "tab" if m["kind"].lower().startswith("tab") else "fig"
         supp = bool(m["supp"] or m["s"] or si)
         label = ln["text"][:m.start("rest")].strip()
-        out.append({"kind": kind, "id": f"{kind}{'S' if supp else ''}{m['n']}", "label": label, "box": ln["box"],
+        out.append({"kind": kind, "id": f"{kind}{'S' if supp else ''}{_number(m['n'])}", "label": label, "box": ln["box"],
                     "continued": bool(CONTINUED.match(m["rest"])), "styled": bool(styled), "text": ln["block"]})
     return out
 
@@ -320,6 +331,34 @@ def column_factor(header: str) -> float | None:
     return None
 
 
+_POWER_UNREAD = re.compile(r"[×xX*]\s*10(?!\s*\d)|[×xX*]\s*10\s*[-−–~⁻]\s*(?!\d)")
+
+
+def unread_power(text: str) -> bool:
+    """Whether ``text`` prints "× 10" with an exponent the text layer lost ("[X 10·]", "Kp[X 10-·]", as OCR reads a
+    raised exponent): the factor is printed but cannot be read here, only on the page image."""
+    t = " ".join((text or "").split())
+    return column_factor(t) is None and bool(_POWER_UNREAD.search(t))
+
+
+def _factors(rows: list[list[str]]) -> dict:
+    """The powers of ten a table's headers print: a column header's (``column_factors``), a row's first cell's
+    (``row_factors``: "Kp [× 10⁻⁵]" heading a row of values), and those whose exponent cannot be read
+    (``powers_unread``)."""
+    out: dict = {}
+    cols = [{"column": j, "header": c, "factor": f} for j, c in enumerate(rows[0]) if (f := column_factor(c))]
+    rws = [{"row": i, "header": r[0], "factor": f} for i, r in enumerate(rows[1:], 1) if r and (f := column_factor(r[0]))]
+    unread = [{"column": j, "header": c} for j, c in enumerate(rows[0]) if unread_power(c)]
+    unread += [{"row": i, "header": r[0]} for i, r in enumerate(rows[1:], 1) if r and unread_power(r[0])]
+    if cols:
+        out["column_factors"] = cols
+    if rws:
+        out["row_factors"] = rws
+    if unread:
+        out["powers_unread"] = unread
+    return out
+
+
 def _grid(table) -> list[list[str]]:
     """A found table's cells, whitespace collapsed, with the columns empty in every row dropped."""
     rows = [[" ".join(str(c or "").split()) for c in r] for r in table.extract()]
@@ -329,15 +368,132 @@ def _grid(table) -> list[list[str]]:
     return [[r[j] for j in used] for r in rows if any(r[j] for j in used)]
 
 
-def _segment(page, label: str, table, rows, page_text, pdf_page: int) -> dict:
+def _segment(page, label: str, bbox, rows, page_text, pdf_page: int) -> dict:
     w, h = page.rect.width, page.rect.height
     quotable = None if page_text is None else sum(1 for r in rows if _quotable(" ".join(c for c in r if c), page_text))
-    seg = {"page": label, "pdf_page": pdf_page, "region": _frac(tuple(table.bbox), w, h), "header": rows[0],
+    seg = {"page": label, "pdf_page": pdf_page, "region": _frac(tuple(bbox), w, h), "header": rows[0],
            "rows": len(rows), "columns": len(rows[0]), "quotable_rows": quotable, "cells": rows}
-    factors = [{"column": j, "header": c, "factor": f} for j, c in enumerate(rows[0]) if (f := column_factor(c))]
-    if factors:
-        seg["column_factors"] = factors
+    seg.update(_factors(rows))
     return seg
+
+
+# ---------------------------------------------------------------- a table on a scanned page, from its OCR text layer
+MARKER = re.compile(r"^\(\s*[\dlIi]{1,2}\s*\)$")                 # a column number printed under its header: (1), (l)
+NUMERIC = re.compile(r"^[(\[]?[-−+~<>±]?\d[\d.,·\s]*%?[)\]]?$")
+
+
+def _ocr_rows(words: list, tol: float) -> list[list]:
+    """The words of a region in lines: by the centre of each word, a line ending where the next word is ``tol`` below."""
+    rows: list[list] = []
+    for wd in sorted(words, key=lambda wd: (wd[1] + wd[3]) / 2):
+        y = (wd[1] + wd[3]) / 2
+        if rows and y - rows[-1][-1][0] <= tol:
+            rows[-1].append((y, wd))
+        else:
+            rows.append([(y, wd)])
+    return [sorted((wd for _, wd in r), key=lambda wd: wd[0]) for r in rows]
+
+
+def _ocr_columns(rows: list[list]) -> list[float] | None:
+    """Column centres: from a line of printed column numbers ((1), (2) ...), else from the numbers of the lines below
+    the header (centres closer than a few points are one column), with a label column left of them."""
+    for r in rows:
+        marks = [wd for wd in r if MARKER.match(wd[4])]
+        if len(marks) >= 3:
+            return [(wd[0] + wd[2]) / 2 for wd in marks]
+    xs = sorted((wd[0] + wd[2]) / 2 for r in rows for wd in r if NUMERIC.match(wd[4]))
+    if len(xs) < 4:
+        return None
+    groups = [[xs[0]]]
+    for x in xs[1:]:
+        (groups[-1].append(x) if x - groups[-1][-1] < 9 else groups.append([x]))
+    centres = [sum(g) / len(g) for g in groups if len(g) >= 2]
+    left = min(wd[0] for r in rows for wd in r)
+    if centres and left < centres[0] - 20:
+        centres.insert(0, left + 10)
+    return centres if len(centres) >= 2 else None
+
+
+def ocr_table(page, cap: dict, caps: list[dict], body: float) -> tuple[tuple, list[list[str]]] | None:
+    """A table under its caption on a scanned page, rebuilt from the page's OCR text layer: the lines below the caption,
+    in its column, set smaller than the body text, down to the next caption or the first line of body text; its words
+    in lines, its columns from the column numbers printed under the header or from where its numbers stand; the lines
+    above the first line of values joined per column as the header, and a line with no value joined to the next as
+    its label. Returns the region and the grid, or None."""
+    w, h = page.rect.width, page.rect.height
+    mid = w / 2
+    x0, y0, x1, y1 = cap["box"]
+    every = _lines(page)
+    prose = [ln for ln in every if ln["size"] >= body - 0.9 and len(ln["text"]) >= 15]
+    two = (sum(1 for ln in prose if ln["box"][2] < mid + 10) >= 5
+           and sum(1 for ln in prose if ln["box"][0] > mid - 10) >= 5)       # body text set in two columns
+    lo, hi = (0.0, w) if not two else ((mid - 15, w) if (x0 + x1) / 2 > mid else (0.0, mid + 15))
+    nxt = min([c["box"][1] for c in caps if c["box"][1] > y1 + 1 and lo <= c["box"][0] <= hi], default=h)
+    lines = [ln for ln in every if ln["box"][1] >= y1 - 1 and ln["box"][3] <= nxt + 1
+             and lo <= (ln["box"][0] + ln["box"][2]) / 2 <= hi]
+    title = " ".join(cap["text"].split())
+
+    def caption_line(ln):                                       # the caption's own second line
+        return ln["box"][1] > y1 + 1 and ln["box"][1] < y1 + 14 and len(ln["text"]) >= 12 and ln["text"] in title
+    bottom, last = y1, y1
+    for ln in lines:
+        if caption_line(ln):
+            last = bottom = max(bottom, ln["box"][3])
+            continue
+        if ln["box"][1] - last > 3 * body:
+            break
+        if ln["size"] >= body - 0.9 and len(ln["text"]) >= 15:   # body text again
+            break
+        bottom, last = max(bottom, ln["box"][3]), ln["box"][3]
+    if bottom - y1 < 2 * body:
+        return None
+    top = y1 + 0.5
+    for ln in lines:                                            # below the caption's own lines
+        if caption_line(ln):
+            top = max(top, ln["box"][3] + 0.5)
+    words = [wd for wd in page.get_text("words") if top <= (wd[1] + wd[3]) / 2 <= bottom
+             and lo <= (wd[0] + wd[2]) / 2 <= hi]
+    if not words:
+        return None
+    heights = sorted(wd[3] - wd[1] for wd in words)
+    rows = _ocr_rows(words, 0.45 * heights[len(heights) // 2])
+    centres = _ocr_columns(rows)
+    if not centres:
+        return None
+    grid: list[list[str]] = []
+    for r in rows:
+        cells = [[] for _ in centres]
+        for wd in r:
+            c = (wd[0] + wd[2]) / 2
+            cells[min(range(len(centres)), key=lambda j: abs(centres[j] - c))].append(wd[4])
+        grid.append([" ".join(c) for c in cells])
+    def values(row):
+        return sum(1 for c in row[1:] if c and NUMERIC.match(c) and not MARKER.match(c))
+    marks = next((i for i, r in enumerate(grid) if sum(1 for c in r if MARKER.match(c)) >= 3), None)
+    if marks is not None:                       # the header ends with its column numbers (and a line of units)
+        first = next((i for i in range(marks + 1, len(grid)) if values(grid[i]) >= 1), None)
+    else:
+        first = next((i for i, r in enumerate(grid) if values(r) >= max(2, (len(centres) - 1) // 2)), None)
+    if first is None:
+        return None
+    header = [" ".join(r[j] for r in grid[:first] if r[j]) for j in range(len(centres))]
+    body_rows: list[list[str]] = []
+    label = ""
+    for r in grid[first:]:
+        if not any(r[1:]):                                       # a label line with no values: the next row's label
+            label = f"{label} {r[0]}".strip()
+            continue
+        if label:
+            r = [f"{label} {r[0]}".strip(), *r[1:]]
+            label = ""
+        body_rows.append(r)
+    if label:
+        body_rows.append([label, *[""] * (len(centres) - 1)])
+    out = [header, *body_rows]
+    used = [j for j in range(len(centres)) if any(r[j] for r in out)]
+    out = [[r[j] for j in used] for r in out]
+    xs = [wd[0] for wd in words] + [wd[2] for wd in words]
+    return (min(xs), top, max(xs), bottom), out
 
 
 # ---------------------------------------------------------------- one PDF
@@ -360,7 +516,8 @@ def _map_pdf(path: Path, labels: list[str], texts: dict, si: bool, index: int) -
             label, caps, h = labels[pi], captions[pi], page.rect.height
             page_text = texts.get(label)
             continuing, open_table = open_table, None
-            if any(c["kind"] == "tab" for c in caps) or continuing is not None:
+            scanned = _scanned(page)            # a scan: grids found in its OCR layer are not its ruling (below)
+            if not scanned and (any(c["kind"] == "tab" for c in caps) or continuing is not None):
                 used: set[int] = set()
                 found = sorted(page.find_tables().tables, key=lambda t: t.bbox[1])
                 for t in found:
@@ -386,12 +543,20 @@ def _map_pdf(path: Path, labels: list[str], texts: dict, si: bool, index: int) -
                     else:
                         continue                    # a grid no caption names (a ruled figure, a layout box)
                     table_boxes[pi].append(tb)
-                    item["segments"].append(_segment(page, label, t, rows, page_text, pi + 1))
+                    item["segments"].append(_segment(page, label, tb, rows, page_text, pi + 1))
                     open_table = item if tb[3] > CONTINUES * h else None
             for c in caps:                          # a table caption whose grid was not found
                 if c["kind"] == "tab" and c["id"] not in by_table:
                     by_table[c["id"]] = _table_item(c, label, page_text, index)
                     tables.append(by_table[c["id"]])
+                    got = ocr_table(page, c, caps, body) if scanned else None
+                    if got is not None:             # a scanned page: the table from its OCR text layer
+                        box, rows = got
+                        table_boxes[pi].append(box)
+                        seg = _segment(page, label, box, rows, page_text, pi + 1)
+                        seg.update(ocr=True, note="rebuilt from the OCR text layer of a scanned page: check each "
+                                                  "number against the page image")
+                        by_table[c["id"]]["segments"].append(seg)
         # figures: whether this PDF puts its captions below the figures (the usual) or above them decides the bands
         figs = [(pi, k) for pi, caps in enumerate(captions) for k, c in enumerate(caps) if c["kind"] == "fig"]
         above_found = below_found = 0
@@ -573,6 +738,14 @@ def summary_markdown(m: dict) -> str:
         for c in dict((c["header"], c) for s in t["segments"] for c in s.get("column_factors", [])).values():
             out.append(f"  - column {c['header']!r} prints a power of ten: the quantity is the printed cell x "
                        f"{c['factor']:g}; record the printed cell as reported")
+        for c in dict((c["header"], c) for s in t["segments"] for c in s.get("row_factors", [])).values():
+            out.append(f"  - row {c['header']!r} prints a power of ten: the quantity is the printed cell x "
+                       f"{c['factor']:g}; record the printed cell as reported")
+        for c in dict((c["header"], c) for s in t["segments"] for c in s.get("powers_unread", [])).values():
+            out.append(f"  - {'column' if 'column' in c else 'row'} {c['header']!r} prints a power of ten whose "
+                       "exponent the text does not hold: read it on the page image")
+        if any(s.get("ocr") for s in t["segments"]):
+            out.append("  - rebuilt from the OCR text of a scanned page: check each number against the page image")
     return "\n".join(out) + "\n"
 
 
@@ -612,6 +785,8 @@ _ITEM = r"(?:S?\d+[a-z]?" + _END + r"|[a-z]" + _END + r")"
 REF = re.compile(r"(?P<supp>\bSupplementary\s+|\bSupp\.?\s+|\bSI\s+|\bESI\s+)?\b(?P<kind>Fig(?:ure)?s?\.?|"
                  r"Tab(?:le)?s?\.?)\s*(?P<nums>S?\d+[a-z]?(?![a-z\d])(?:\s*(?:,|and|&|–|—|-|to)\s*" + _ITEM + r")*)",
                  re.I)
+ROMAN_REF = re.compile(r"\b(?P<kind>(?i:Fig(?:ure)?s?\.?|Tab(?:le)?s?\.?))\s*(?P<nums>[IVXL]+\b(?:\s*(?:,|and|&)\s*"
+                       r"[IVXL]+\b)*)(?![a-z])")
 LOCATOR_PAGE = re.compile(r"(?P<si>\bSI\s+)?\bp(?:age|p)?\.?\s*(?P<page>S?\d+)\b", re.I)
 NO_VALUES = "no_values"       # the curator's report (work/curation.json): figures and tables that hold no values
 
@@ -640,6 +815,9 @@ def refs(text: str) -> set[str]:
             span = range(last + 1, n + 1) if dash and last is not None and 0 < n - last <= 50 else [n]
             out |= {f"{kind}{supp}{k}" for k in span}
             last, dash = n, False
+    for m in ROMAN_REF.finditer(text):                  # "Table II", "Tables III and IV"
+        kind = "tab" if m["kind"].lower().startswith("tab") else "fig"
+        out |= {f"{kind}{'S' if si_page else ''}{_number(n)}" for n in re.findall(r"[IVXL]+", m["nums"])}
     return out
 
 
