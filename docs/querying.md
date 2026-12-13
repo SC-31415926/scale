@@ -509,7 +509,7 @@ model package; only the command line's default client does.
 A plan reads records and their values; a **graph computation** reads only how records are linked. `scale graph compute
 G --op OP [--params JSON] [--format json|summary] [--public | --as ID] [--date D]` (the agent tool
 `scale_graph_compute`, `scale call graph_compute`; `tools/graphcompute.py`) runs one operation of GRAPH
-(`graph-runtime-sci`, contract `graph-runtime/v0.2`) on a document: reachability, typed, regular, shortest, k shortest
+(`graph-runtime-sci`, contract `graph-runtime/v0.3`) on a document: reachability, typed, regular, shortest, k shortest
 and bottleneck paths, patterns, Datalog, support and derivation, components, biconnectivity, dominators, critical
 paths, flows and matchings, incidence and flux modes, personalized PageRank and the rest of its operations, with
 parameters as GRAPH names them (`sources`, `targets`, `scope` as `[[LINK_TYPE, forward|reverse]]`, `costs`,
@@ -547,6 +547,25 @@ scale graph compute graph.json --op shortest_path --format summary --params \
 - **One graph.** A computation runs on one document; it takes no `--graph` (several graphs) and refuses one.
 - **The pin.** SCALE depends on `graph-runtime-sci` at exactly one version (`pyproject.toml`), and refuses to run
   under another: moving to a new version is a change of its own, with its tests.
+
+### How plans are run
+
+A plan's leading edge steps run on GRAPH, the rest on SCALE's own engine, with the same answer either way
+(`tools/graphquery.py`). The steps GRAPH takes are the longest run of the plan's first steps that each follow one
+link type (and those that specialize it) in one direction or both, to a record of a label or any record, optionally,
+naming the link or not, and bind a new variable; a step with `hops`, `where` or `edge_where`, a join on a variable
+already bound, a required step from an optional variable and every step after such a one run on SCALE's engine, on the
+rows GRAPH gives. GRAPH matches those steps as one tree pattern on the document's projection (one per loaded document
+and day, built when the first plan needs it) and returns every row and each
+step's counts in one request; the rows come back in SCALE's order (the matched records by id, then each step's links
+by id) and the stages (`rows_in`, `rows_out`, `unbound`) count what SCALE's step-by-step expansion counts. Values,
+filters, rules, comparisons, evidence and the result are SCALE's on both engines.
+
+- **Choosing the engine.** `SCALE_QUERY_ENGINE=scale` runs every step on SCALE's engine; `graph`, the default, uses
+  GRAPH where it is installed at the pinned version. Without it, when GRAPH cannot complete a request (a limit) or
+  cannot project the document (a link without an id, an id used twice), the steps run on SCALE's engine. The browser explorer runs SCALE's engine.
+- **The same answer.** The tests run the competency questions and chains over every link type of the committed
+  graphs on both engines and compare the whole result, field by field (`tools/tests/test_graph_query_engine.py`).
 
 ## Grounding and plan diagnostics
 

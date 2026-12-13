@@ -40,7 +40,7 @@ from . import pgraph
 from .util import ScaleError
 
 DISTRIBUTION = "graph-runtime-sci"
-PINNED = "0.2.0"                         # the exact version pyproject.toml pins: a new one is a deliberate change
+PINNED = "0.3.0"                         # the exact version pyproject.toml pins: a new one is a deliberate change
 EVIDENCE_FIELDS = ("id", "source", "locator", "kind", "evidence_type", "quote", "note")
 SUMMARY_WITNESSES = 20
 
@@ -116,10 +116,11 @@ def _viewer(viewer: Any) -> list[str] | None:
 
 
 def prepare(doc: dict, spec: dict, viewer: list[str] | None = None, date: str | None = None,
-            digest: str | None = None) -> Prepared:
+            digest: str | None = None, access: dict | None = None) -> Prepared:
     """The GRAPH projection of ``doc`` under ``spec``: the whole document, or (``viewer``) the view
     :func:`pgraph.filter_for` makes for that viewer, embargoes read on ``date`` or today, whichever is earlier.
-    ``digest``: the document's :func:`passages.graph_sha256` when the caller holds it."""
+    ``digest``: the document's :func:`passages.graph_sha256`, and ``access`` its :func:`document_access` on the day
+    embargoes are read (whole document only), when the caller holds them."""
     from .passages import graph_sha256
     from .pgraph_query import document_access
     gr = runtime()
@@ -152,7 +153,7 @@ def prepare(doc: dict, spec: dict, viewer: list[str] | None = None, date: str | 
             continue
         edges.append({"id": eid, "source": e["source"], "target": e["target"], "relation": rel})
     tp, rp = hierarchies(spec)
-    access = document_access(work, day)
+    access = access if access is not None and viewer is None else document_access(work, day)
     bindings = {"graph_sha256": digest or graph_sha256(doc), "schema": "scale-catal",
                 "schema_version": str(spec.get("version")), "spec_sha256": pgraph.spec_sha256(spec),
                 "access": access["level"], "view": view}

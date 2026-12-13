@@ -196,7 +196,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import lifecycle, passages, pgraph, quantities, results
+from . import graphquery, lifecycle, passages, pgraph, quantities, results
 from .util import ScaleError, load_doc
 
 SHARED_KINDS = {"ChemicalSpecies", "Reaction", "Material", "Person", "Institution", "Source", "Dataset"}
@@ -395,6 +395,19 @@ class Graph:
         if getattr(self, "_records", None) is None:
             self._records = {**{e["id"]: e for e in self.doc["links"] if isinstance(e.get("id"), str)}, **self.nodes}
         return self._records
+
+    @property
+    def prepared(self):
+        """The document's GRAPH projection (:func:`graphcompute.prepare`, the whole document), built when first asked
+        for and kept for the day it was built on (the access it binds depends on the date): what :mod:`graphquery`
+        runs a plan's steps on. Raises what ``prepare`` raises for a document it cannot project."""
+        day = pgraph.embargo_day(None, pgraph.embargo_today(), "date")
+        kept = getattr(self, "_prepared", None)
+        if kept is None or kept[0] != day:
+            from . import graphcompute
+            kept = self._prepared = (day, graphcompute.prepare(self.doc, self.spec, None, day, digest=self.digest,
+                                                               access=self.access(day)))
+        return kept[1]
 
     def is_a(self, nid: str, label: str) -> bool:
         n = self.nodes.get(nid)
@@ -2319,7 +2332,16 @@ def _run(doc: dict, spec: dict, plan: dict, evidence_index=None, graph: Graph | 
             stage["_missed"] = missed_rows
         return nxt, stage
 
-    for st in steps:
+    done = 0                                # the leading steps GRAPH ran (graphquery): the same rows and stages
+    if rows and steps and graphquery.wanted():
+        k = graphquery.eligible(steps, root)
+        whole = m.get("label") if not m.get("id") and len(rows) == len(cands) else None   # the match kept all its label
+        got = graphquery.run_steps(g, root, rows, steps[:k], whole) if k else None
+        if got is not None:
+            rows, ran = got
+            stages.extend(ran)
+            done = k
+    for st in steps[done:]:
         rows, stage = expand(rows, st)
         stage.pop("_missed", None)
         stages.append(stage)
