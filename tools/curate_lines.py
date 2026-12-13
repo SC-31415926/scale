@@ -15,6 +15,10 @@ Code does the reading and the checking; the model writes lines (:mod:`scale.line
    (:data:`SECTIONS`, named by what a source reports, not by one field's kind of test).
 4. **Fix (a call per section with problems).** Everything is compiled into one build; each section's problems go back
    with its numbered lines, and the section comes back whole. At most ``fix_rounds`` rounds.
+4b. **Completeness (``more_parts`` calls).** Code lists each sentence that prints a number no recorded value cites
+   from it; the model writes the lines of those that are facts of this work, fixed in the same rounds.
+4c. **Checker (one call per 60 values, another model when given).** It reads each value against the sentences it
+   cites and names the wrong ones; each goes back to the section that wrote it, which is fixed once more.
 5. **Write, in code.** A section that still has problems, or whose call failed, is left out, and the rest is written
    (:meth:`scale.build.Builder.write`), then checked (``scale source check --derive-links``). Nothing is repaired:
    what is left out, and the check's errors, are in the summary for a person or a later pass.
@@ -39,6 +43,7 @@ from typing import Callable
 from . import curate, docmap, pgraph
 from .build import Builder
 from .lines import compile_lines, expand, split_top
+from .sentences import numbers
 
 Model = Callable[[list[dict]], str]
 
@@ -128,6 +133,41 @@ def missing_required(b: Builder, text: str) -> list[str]:
     return out
 
 
+def values_of(b: Builder):
+    """Every value object the builder holds: (record id, property path, value)."""
+    def walk(x, path):
+        if isinstance(x, dict):
+            if "status" in x and ("value" in x or "lower" in x or "missing_reason" in x or "text" in x):
+                yield path, x
+                return
+            for k, y in x.items():
+                if k != "evidence":
+                    yield from walk(y, f"{path}.{k}" if path else k)
+        elif isinstance(x, list):
+            for i, y in enumerate(x):
+                yield from walk(y, f"{path}[{i}]")
+    for rid, n in b.nodes.items():
+        for path, v in walk(n["props"], ""):
+            yield rid, path, v
+
+
+def values_with_sentences(b: Builder):
+    """Each value with the sentence ids its evidence cites: (record id, path, value, [sentence id, ...])."""
+    for rid, path, v in values_of(b):
+        ev = {e.get("id"): e for e in b.nodes[rid]["props"].get("evidence") or [] if isinstance(e, dict)}
+        sids = []
+        for i in v.get("evidence_ids") or []:
+            s = (ev.get(i) or {}).get("sentence")
+            if s:
+                sids.append(s)
+        if sids:
+            yield rid, path, v, sids
+
+
+def _near(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
+
+
 def rules(repo: Path) -> str:
     f = repo / "skills" / "curate-corpus" / "references" / "lines.md"
     if f.is_file():
@@ -145,8 +185,10 @@ def fences(text: str) -> str:
 
 # ------------------------------------------------------------------------------------------------ the run
 class Run:
-    def __init__(self, folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 2):
+    def __init__(self, folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 2,
+                 checker: Model | None = None, more_parts: int = 3):
         self.folder, self.model, self.workers, self.fix_rounds = Path(folder), model, workers, fix_rounds
+        self.checker, self.more_parts = checker, more_parts
         b = Builder(self.folder, repo)
         self.repo = b.tools.repo
         self.work = self.folder / "work" / "lines"
@@ -159,12 +201,12 @@ class Run:
                         + tables_text(self.folder))
         self.calls: list[dict] = []
 
-    def ask(self, label: str, task: str) -> str:
-        messages = [{"role": "system", "content": self.system},
-                    {"role": "user", "content": self.context + "\n\n# Your task\n\n" + task}]
+    def ask(self, label: str, task: str, model: Model | None = None, messages: list[dict] | None = None) -> str:
+        messages = messages or [{"role": "system", "content": self.system},
+                                {"role": "user", "content": self.context + "\n\n# Your task\n\n" + task}]
         t = time.time()
         try:
-            answer = self.model(messages)
+            answer = (model or self.model)(messages)
         except Exception as e:                              # noqa: BLE001 - one failed call costs its section
             self.calls.append({"label": label, "seconds": round(time.time() - t, 1), "error": str(e)[:500]})
             raise CallFailed(f"{label}: {e}") from e
@@ -221,8 +263,11 @@ class Run:
     def compile_all(self, registry: str, texts: dict[str, str]) -> tuple[Builder, dict[str, list[str]]]:
         b = Builder(self.folder, self.repo)
         out = {"registry": compile_lines(b, registry)}
+        self.made: dict[int, str] = {id(v): "registry" for _, _, v in values_of(b)}
         for name, text in texts.items():                 # each section starts with no current record
             out[name] = compile_lines(b, text)
+            for _, _, v in values_of(b):                  # the values this section wrote
+                self.made.setdefault(id(v), name)
         return b, out
 
     def _tried(self, fn, *args):
@@ -230,6 +275,106 @@ class Run:
             return fn(*args)
         except CallFailed as e:
             return e
+
+    def settle(self, registry: str, texts: dict[str, str], only=None) -> dict[str, list[str]]:
+        """Fix rounds: compile, and send each section with problems (of ``only``, when given) back; ``texts`` is
+        updated in place. Returns the last problems."""
+        for k in range(self.fix_rounds + 1):
+            _, problems = self.compile_all(registry, texts)
+            bad = [s for s in texts if problems[s] and (only is None or s in only)]
+            if not bad or k == self.fix_rounds:
+                return problems
+            with ThreadPoolExecutor(self.workers) as pool:
+                fixed = pool.map(lambda s: self._tried(self.fix, s, texts[s], problems[s], k + 1), bad)
+            texts.update((s, t) for s, t in zip(bad, fixed) if not isinstance(t, CallFailed))
+        return problems
+
+    # ---- stage 5: completeness
+    def uncited(self, b: Builder) -> list[str]:
+        """Each sentence with a number that no value cites from it: ``<sid> <sentence> || not cited: <numbers>``. A
+        sentence whose uncited numbers are all distinctive (a decimal, or 100 and up) and cited from another sentence
+        is taken for a repeat."""
+        ix = b.tools.index()
+        cited: dict[str, set] = {}
+        everywhere: set = set()
+        for _, _, v, sids in values_with_sentences(b):
+            nums = {float(x) for x in (v.get("value"), v.get("lower"), v.get("upper")) if isinstance(x, (int, float))}
+            everywhere |= nums
+            for sid in sids:
+                cited.setdefault(sid, set()).update(nums)
+        out = []
+        for page in ix.order:
+            for sid in ix.ids(page):
+                text = ix.get(sid)
+                left = []
+                for _, _, vals in numbers(text):
+                    if not any(_near(x, y) for x in vals for y in cited.get(sid, ())):
+                        left.append(sorted(vals, key=abs)[0])
+                left = list(dict.fromkeys(left))
+                if left and not all(any(_near(x, y) for y in everywhere) and (x != int(x) or abs(x) >= 100)
+                                    for x in left):
+                    out.append(f"{sid} {text} || not cited: " + ", ".join(f"{x:g}" for x in left))
+        return out
+
+    def more(self, registry: str, texts: dict[str, str], b: Builder) -> dict[str, str]:
+        lines = self.uncited(b)
+        if not lines or self.more_parts < 1:
+            return {}
+        k = max(1, -(-len(lines) // self.more_parts))
+        groups = [lines[i:i + k] for i in range(0, len(lines), k)]
+        built = "\n".join(f"{rid.rsplit('/', 2)[-2]}/{rid.rsplit('/', 1)[-1]} {n['label']} | "
+                          f"{str(n['props'].get('name', ''))[:60]}" for rid, n in b.nodes.items())
+
+        def one(gi):
+            return self.ask(f"more{gi + 1}", "The records built so far (id Label | name):\n```\n" + built + "\n```\n"
+                            "These sentences print numbers that no recorded value cites yet:\n" + "\n".join(groups[gi])
+                            + "\n\nCompleteness: for each listed number that is a fact of THIS work (a condition, an "
+                            "amount, a composition, a setting, a count, a result), write its lines: `USE <record>` and "
+                            "`.<property> = <value> @<sentence>`, or a new record when none fits. Skip the rest: "
+                            "values of cited work, dates, reference and equation numbers, figure axis text, numbers "
+                            "inside names. Write nothing for a sentence that has no such fact.")
+        with ThreadPoolExecutor(self.workers) as pool:
+            got = list(pool.map(lambda gi: self._tried(one, gi), range(len(groups))))
+        return {f"more{gi + 1}": t for gi, t in enumerate(got) if not isinstance(t, CallFailed)}
+
+    # ---- stage 6: the checker
+    def check_values(self, b: Builder) -> dict[str, list[str]]:
+        """The checker reads each value against the sentences it cites; returns {section: [problems]}."""
+        ix = b.tools.index()
+        items = []
+        for rid, path, v, sids in values_with_sentences(b):
+            if v.get("value") is None and v.get("lower") is None:
+                continue
+            quote = " / ".join(ix.span(s)[1] for s in sids)
+            shown = v.get("value") if v.get("value") is not None else f"{v.get('lower')}..{v.get('upper')}"
+            items.append((self.made.get(id(v), "registry"), rid, path,
+                          f"[{rid.rsplit('/', 2)[-2]}/{rid.rsplit('/', 1)[-1]} | {b.nodes[rid]['props'].get('name', '')}]"
+                          f" {path} = {shown} {v.get('unit', '')} <- \"{quote[:400]}\""))
+        chunks = [items[i:i + 60] for i in range(0, len(items), 60)]
+        system = ("You check curated values against the source's sentences. For each numbered line: does the sentence "
+                  "state this number, in this unit, for this record and property (the right sample, condition, "
+                  "product, quantity)? Report ONLY the wrong lines, one per line: `<n>: WRONG <short reason>`. "
+                  "Equivalent notation is fine. If none is wrong, answer `none`.")
+
+        def one(ci):
+            text = "\n".join(f"{i}. {it[3]}" for i, it in enumerate(chunks[ci]))
+            ans = self.ask(f"check{ci + 1}", "", model=self.checker,
+                           messages=[{"role": "system", "content": system}, {"role": "user", "content": text}])
+            bad = []
+            for ln in ans.splitlines():
+                m = re.match(r"^\s*(\d+)\s*[:.)-]\s*WRONG\b\s*(.*)", ln)
+                if m and int(m.group(1)) < len(chunks[ci]):
+                    bad.append((chunks[ci][int(m.group(1))], m.group(2).strip()))
+            return bad
+        with ThreadPoolExecutor(self.workers) as pool:
+            got = list(pool.map(lambda ci: self._tried(one, ci), range(len(chunks))))
+        out: dict[str, list[str]] = {}
+        for res in got:
+            for (sec, rid, path, line), why in ([] if isinstance(res, CallFailed) else res):
+                out.setdefault(sec, []).append(f"value check: {line.split(' <- ')[0]}: {why or 'wrong'}")
+        self.checked = {"values": len(items), "flagged": sum(len(v) for v in out.values()),
+                        "failed_calls": sum(isinstance(r, CallFailed) for r in got)}
+        return out
 
     def run(self) -> dict:
         try:
@@ -241,14 +386,21 @@ class Run:
             got = dict(zip(SECTIONS, pool.map(lambda s: self._tried(self.section, s, registry, own[s]), SECTIONS)))
         failed = {s: str(t) for s, t in got.items() if isinstance(t, CallFailed)}
         texts = {s: t for s, t in got.items() if s not in failed}
-        for k in range(self.fix_rounds + 1):
-            _, problems = self.compile_all(registry, texts)
-            bad = [s for s in texts if problems[s]]
-            if not bad or k == self.fix_rounds:
-                break
+        problems = self.settle(registry, texts)
+        if self.more_parts:                              # numbers no value cites yet
+            b, _ = self.compile_all(registry, {s: t for s, t in texts.items() if not problems[s]})
+            added = self.more(registry, texts, b)
+            texts.update(added)
+            problems = self.settle(registry, texts, only=set(added))
+        flagged: dict[str, list[str]] = {}
+        if self.checker is not None:                     # a second reading of every value against its sentence
+            b, _ = self.compile_all(registry, {s: t for s, t in texts.items() if not problems[s]})
+            flagged = self.check_values(b)
+            redo = [s for s in flagged if s in texts]
             with ThreadPoolExecutor(self.workers) as pool:
-                fixed = pool.map(lambda s: self._tried(self.fix, s, texts[s], problems[s], k + 1), bad)
-            texts.update((s, t) for s, t in zip(bad, fixed) if not isinstance(t, CallFailed))
+                fixed = pool.map(lambda s: self._tried(self.fix, s, texts[s], flagged[s], "c"), redo)
+            texts.update((s, t) for s, t in zip(redo, fixed) if not isinstance(t, CallFailed))
+            problems = self.settle(registry, texts, only=set(redo))
         left_out = {s: problems[s] for s in texts if problems[s]}
         kept = {s: t for s, t in texts.items() if s not in left_out}
         for s, t in texts.items():
@@ -256,7 +408,8 @@ class Run:
         b, final = self.compile_all(registry, kept)
         nodes, links = b.records()
         summary: dict = {"failed": failed, "left_out": left_out, "registry_problems": final["registry"],
-                         "records": len(nodes), "links": len(links), "written": False}
+                         "records": len(nodes), "links": len(links), "written": False,
+                         "value_check": {**getattr(self, "checked", {}), "items": flagged} if self.checker else None}
         if not any(final.values()) and nodes:
             b.write()
             summary["written"] = True
@@ -270,9 +423,12 @@ class Run:
         return summary
 
 
-def curate_folder(folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 2) -> dict:
-    """Curate one folder (see the module docstring); returns the summary also written to work/lines/summary.json."""
-    return Run(folder, model, repo, workers, fix_rounds).run()
+def curate_folder(folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 2,
+                  checker: Model | None = None, more_parts: int = 3) -> dict:
+    """Curate one folder (see the module docstring); returns the summary also written to work/lines/summary.json.
+    ``checker``: the model of the second reading (None: no value check); ``more_parts``: the completeness calls (0:
+    none)."""
+    return Run(folder, model, repo, workers, fix_rounds, checker, more_parts).run()
 
 
 # ------------------------------------------------------------------------------------------------ models
@@ -336,14 +492,22 @@ def main(argv: list[str] | None = None) -> int:
                     "'{\"chat_template_kwargs\": {\"reasoning_effort\": \"low\"}}'")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--fix-rounds", type=int, default=2)
+    ap.add_argument("--checker-model", help="the model that reads every value against its sentence (same endpoint); "
+                    "none: no value check")
+    ap.add_argument("--checker-extra", default="{}", help="JSON fields for the checker's requests")
+    ap.add_argument("--more-parts", type=int, default=3, help="completeness calls (0: none)")
     a = ap.parse_args(argv)
-    if a.base_url:
-        model = chat_client(a.base_url, a.model, os.environ.get(a.key_env) if a.key_env else None,
-                            extra=json.loads(a.extra))
-    else:
+
+    def client(name, extra):
+        if a.base_url:
+            return chat_client(a.base_url, name, os.environ.get(a.key_env) if a.key_env else None,
+                               extra=json.loads(extra))
         from .ask import messages_client
-        model = messages_client(a.model)
-    s = curate_folder(a.folder, model, workers=a.workers, fix_rounds=a.fix_rounds)
+        return messages_client(name)
+    model = client(a.model, a.extra)
+    checker = client(a.checker_model, a.checker_extra) if a.checker_model else None
+    s = curate_folder(a.folder, model, workers=a.workers, fix_rounds=a.fix_rounds, checker=checker,
+                      more_parts=a.more_parts)
     print(json.dumps({k: v for k, v in s.items() if k != "calls"}, indent=1, default=str))
     return 0 if s["written"] and not s.get("check_errors") and not s["left_out"] and not s["failed"] else 1
 
