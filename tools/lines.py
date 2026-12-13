@@ -44,6 +44,7 @@ from .sentences import numbers
 NUM = r"[−\-–+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][−\-+]?\d+)?"
 VAL = re.compile(r"^(~|≈|>=|<=|>|<|≥|≤)?\s*(" + NUM + r")(?:\s*\.\.\s*(" + NUM + r"))?\s*(.*)$")
 CELL = re.compile(r"^(tab\w*?\d+):(\d+):([^\s]+)\s*(.*)$")
+FIGPOINT = re.compile(r"^[A-Za-z]+S?\d+[a-j]?:s\d+\.[mbc]\d+(?:@[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)?$")
 SIDS = re.compile(r"^(S?\d+)\.(\d+)(?:-(?:S?\d+\.)?(\d+))?$")
 ALIAS = {"as": "as_reported", "unc": "uncertainty", "n": "replicates", "q": "qualifier"}
 MONTH = re.compile(r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\b", re.I)
@@ -99,8 +100,9 @@ def _sub(text: str, parts: tuple) -> str:
 class Lines:
     """Compiles lines into calls on one :class:`Builder`; :attr:`problems` lists what could not be compiled."""
 
-    def __init__(self, builder: Builder):
+    def __init__(self, builder: Builder, figures: dict | None = None):
         self.b = builder
+        self.figures = figures or {}            # readings of the folder's vector figures (scale.figurerows)
         self.cur: list[tuple[str, tuple]] = []
         self.defaults: dict[str, str] = {}
         self.problems: list[str] = []
@@ -117,8 +119,11 @@ class Lines:
             if not t:
                 continue
             m = SIDS.match(t)
-            if not m:
-                self.problem(f"evidence {t!r} is not a sentence id (4.2, S2.4, 4.2-4.4)")
+            if not m and FIGPOINT.match(t):
+                out.append({"point": t})                  # a point of a figure read from its drawing
+            elif not m:
+                self.problem(f"evidence {t!r} is not a sentence id (4.2, S2.4, 4.2-4.4) or a figure point "
+                             "(fig2b:s1.m3)")
             elif m.group(3) is None:
                 out.append(t)
             else:
@@ -180,11 +185,42 @@ class Lines:
             add.update(qualifier="approximate")
         elif sign:
             add.update(bound="lower" if sign in (">", ">=", "≥") else "upper")
+        points = [e for e in ev if isinstance(e, dict)]
+        ev = [e for e in ev if not isinstance(e, dict)]
+        for pt in points:                                # a value read from a figure: its number is the reading's
+            got = self.figure_point(pt["point"], num)
+            if got is None:
+                return None
+            ev.append(got["evidence"])
+            add.setdefault("qualifier", "approximate")
+            if got.get("u_y") is not None:
+                add.update(uncertainty=got["u_y"], uncertainty_kind="standard_uncertainty",
+                           uncertainty_evaluation="type_b")
         printed = fields.get("as_reported")
-        self.printed(printed if printed is not None else (num if z is None else _num(a)), ev)
+        sentences = [e for e in ev if not isinstance(e, dict)]
+        self.printed(printed if printed is not None else (num if z is None else _num(a)), sentences)
         if z is not None and printed is None:
-            self.printed(_num(z), ev)
+            self.printed(_num(z), sentences)
         return self.b.V(num, unit, *ev, **{**add, **fields})
+
+    def figure_point(self, ref: str, number) -> dict | None:
+        """The reading at a figure point; its y must be the value's number (within three standard uncertainties, or
+        1 % when that is wider)."""
+        from .figurerows import point
+        from .util import ScaleError
+        try:
+            got = point(self.figures, ref)
+        except ScaleError as e:
+            self.problem(str(e))
+            return None
+        if number is None:
+            self.problem(f"{ref}: a figure point gives one value, not a range")
+            return None
+        tol = max(3 * (got.get("u_y") or 0), 0.01 * abs(got["y"]), 1e-12)
+        if abs(float(number) - got["y"]) > tol:
+            self.problem(f"{number} is not the value read at {ref} (y = {got['y']:.4g}): write the value read there")
+            return None
+        return got
 
     def printed(self, number, ev: list) -> None:
         """A value's number must be printed in a sentence it cites, and not only as a date or a reference."""
@@ -285,8 +321,15 @@ class Lines:
             return self.link_free(s)
         return self.record(s)
 
+    def text_only(self, ev: list) -> list:
+        """Evidence of a record, a link or a plain property: sentences only (a figure point is a value's)."""
+        if any(isinstance(e, dict) for e in ev):
+            self.problem("a figure point is evidence for a value only: cite a sentence here")
+        return [e for e in ev if not isinstance(e, dict)]
+
     def record(self, s: str) -> None:
         head, ev, flds = self.head_ev(s, [])
+        ev = self.text_only(ev)
         t = head.split()
         if len(t) != 2 or "/" not in t[0] or not re.fullmatch(r"[A-Z]\w*", t[1]):
             self.problem(f"not a record line, <kind>/<name> <Label> [@ev] [| fields]: {s[:60]!r}")
@@ -344,10 +387,11 @@ class Lines:
             else:
                 if flds:
                     self.problem(f".{prop}: a {kind or 'plain'} property takes no fields after '|'")
-                self.b.SET(rid, prop, self.plain(head, kind, item), *ev)
+                self.b.SET(rid, prop, self.plain(head, kind, item), *self.text_only(ev))
 
     def _link(self, typ: str, src: str, tgt: str, rest: str) -> None:
         head, ev, flds = self.head_ev(rest, [])
+        ev = self.text_only(ev)
         if head:
             self.problem(f"{typ}: unexpected {head[:30]!r} after the link's ends")
         self.b.L(typ, src, tgt, *ev, **self.fields(flds, None, ev, edge=typ))
@@ -394,10 +438,11 @@ def _date_or_reference(text: str, a: int, z: int) -> bool:
     return bool(REF_BEFORE.search(before) or REF_AFTER.match(after))
 
 
-def compile_lines(builder: Builder, text: str) -> list[str]:
+def compile_lines(builder: Builder, text: str, figures: dict | None = None) -> list[str]:
     """Compile ``text`` into calls on ``builder``. Returns every problem, each naming its line: the compiler's and
-    the builder's (a builder problem is named by the line whose call made it)."""
-    c = Lines(builder)
+    the builder's (a builder problem is named by the line whose call made it). ``figures``: the folder's vector figure
+    readings (:func:`scale.figurerows.read_figures`), for figure points as evidence."""
+    c = Lines(builder, figures)
     for ln, raw in enumerate(text.splitlines(), 1):
         c.ln = ln
         before = len(builder.problems)
