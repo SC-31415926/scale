@@ -92,3 +92,41 @@ def test_the_lines_are_taken_from_a_fenced_block():
     assert fences("a/b Catalyst") == "a/b Catalyst"
     assert fences("``` Lines\na/b Catalyst\n```") == "a/b Catalyst"                  # a fence with a word after it
     assert fences("```\na/b Catalyst") == "a/b Catalyst"                                # a fence never closed
+
+
+def test_a_number_no_value_cites_is_offered_again_and_a_value_the_checker_reads_as_wrong_goes_back(folder):
+    ix = Builder(folder, REPO).tools.index()
+    s = next(x for p in ix.order for x in ix.ids(p) if "250" in ix.get(x))
+    asked = {}
+
+    def model(messages):
+        task = messages[-1]["content"].split("# Your task", 1)[-1]
+        if "List every record" in task:
+            return f"```\n## tests\ntest/t1 CatalyticTest @{s} | name=\"t1\"; test_kind=activity\n```"
+        if "Section **tests**" in task:
+            return f"```\nUSE test/t1\n.conditions.temperature = 250 °C @{s}\n```"
+        if "Completeness" in task:
+            asked["more"] = task
+            return f"```\nUSE test/t1\n.conditions.pressure = 50 bar @{s}\nreactor/r1 Reactor @{s}\n```"
+        if "Your lines for **more1**" in task and "has no name" in task:          # a record of its own, unnamed
+            asked["unnamed"] = task
+            return f"```\nUSE test/t1\n.conditions.pressure = 50 bar @{s}\n```"
+        if "Your lines for **more1**" in task:
+            asked["fix"] = task
+            return "```\nUSE test/t1\n```"                                   # the flagged value taken out
+        return "```\n```"
+
+    def checker(messages):
+        lines = messages[-1]["content"].splitlines()
+        return "\n".join(f"{ln.split('.')[0]}: WRONG the pressure is of the feed line" for ln in lines if "pressure" in ln) \
+            or "none"
+
+    summary = curate_folder(folder, model, REPO, workers=2, checker=checker, more_parts=1)
+    assert "not cited: 50" in asked["more"] and "250" not in asked["more"].split("not cited:")[1]
+    assert "value check:" in asked["fix"] and "conditions.pressure = 50 bar" in asked["fix"]
+    assert "line 3: reactor/r1 has no name" in asked["unnamed"]
+    assert summary["value_check"]["values"] == 2 and summary["value_check"]["flagged"] == 1
+    assert list(summary["value_check"]["items"]) == ["more1"] and summary["written"], summary
+    doc = json.loads(next(folder.glob("*.graph.json")).read_text())
+    conditions = next(n for n in doc["nodes"] if n["id"].endswith("/test/t1"))["props"]["conditions"]
+    assert set(conditions) == {"temperature"}
