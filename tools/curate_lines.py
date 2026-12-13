@@ -114,8 +114,9 @@ def schema_card(spec: dict, labels: list[str] = CARD_LABELS) -> str:
     return "\n".join(out + ["", "Links (type: from -> to, among these labels):"] + links)
 
 
-def missing_required(b: Builder, text: str) -> list[str]:
-    """Each record written by ``text`` without a property its label requires, named by its record line."""
+def missing_required(b: Builder, text: str, only: set | None = None) -> list[str]:
+    """Each record written by ``text`` (of ``only``, when given) without a property its label requires, named by its
+    record line."""
     common = b.spec["common"]["node"].get("required") or []
     first: dict[str, int] = {}
     for ln, line in enumerate(text.splitlines(), 1):
@@ -125,6 +126,8 @@ def missing_required(b: Builder, text: str) -> list[str]:
                 first.setdefault(b.rid(rid), ln)
     out = []
     for rid, n in b.nodes.items():
+        if only is not None and rid not in only:
+            continue
         need = list(common) + list(b.spec["nodes"].get(n["label"], {}).get("required") or [])
         lack = [k for k in dict.fromkeys(need) if k not in n["props"]]
         if lack:
@@ -265,7 +268,9 @@ class Run:
         out = {"registry": compile_lines(b, registry)}
         self.made: dict[int, str] = {id(v): "registry" for _, _, v in values_of(b)}
         for name, text in texts.items():                 # each section starts with no current record
+            before = set(b.nodes)
             out[name] = compile_lines(b, text)
+            out[name] += missing_required(b, text, set(b.nodes) - before)   # records this section made
             for _, _, v in values_of(b):                  # the values this section wrote
                 self.made.setdefault(id(v), name)
         return b, out
