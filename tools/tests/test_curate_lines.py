@@ -107,6 +107,9 @@ def test_a_number_no_value_cites_is_offered_again_and_a_value_the_checker_reads_
             return f"```\nUSE test/t1\n.conditions.temperature = 250 °C @{s}\n```"
         if "Completeness" in task:
             asked["more"] = task
+            return f"```\nUSE test/t1\n.conditions.pressure = 50 bar @{s}\nreactor/r1 Reactor @{s}\n```"
+        if "Your lines for **more1**" in task and "has no name" in task:          # a record of its own, unnamed
+            asked["unnamed"] = task
             return f"```\nUSE test/t1\n.conditions.pressure = 50 bar @{s}\n```"
         if "Your lines for **more1**" in task:
             asked["fix"] = task
@@ -121,6 +124,7 @@ def test_a_number_no_value_cites_is_offered_again_and_a_value_the_checker_reads_
     summary = curate_folder(folder, model, REPO, workers=2, checker=checker, more_parts=1)
     assert "not cited: 50" in asked["more"] and "250" not in asked["more"].split("not cited:")[1]
     assert "value check:" in asked["fix"] and "conditions.pressure = 50 bar" in asked["fix"]
+    assert "line 3: reactor/r1 has no name" in asked["unnamed"]
     assert summary["value_check"]["values"] == 2 and summary["value_check"]["flagged"] == 1
     assert list(summary["value_check"]["items"]) == ["more1"] and summary["written"], summary
     doc = json.loads(next(folder.glob("*.graph.json")).read_text())
