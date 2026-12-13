@@ -12,7 +12,11 @@ Code does the reading and the checking; the model writes lines (:mod:`scale.line
    properties its label requires), under the section that will describe it. It is compiled at once; its problems,
    and a required property it lacks, go back to the model with their lines.
 3. **Sections (one call each, in parallel).** Each section writes the properties, values and links of its records
-   (:data:`SECTIONS`, named by what a source reports, not by one field's kind of test).
+   (:data:`SECTIONS`, named by what a source reports, not by one field's kind of test). The vector figures of the
+   document map are read from their drawings first (:mod:`scale.figurerows`); the figures section records their
+   points with the point as evidence (``@fig2b:s1.m3``), and the compiler checks each number against the reading. A
+   figure the map could not place, a raster figure and a panel that cannot be calibrated are named in the summary
+   (``figures_not_read``), for a reading by eye.
 4. **Fix (a call per section with problems).** Everything is compiled into one build; each section's problems go back
    with its numbered lines, and the section comes back whole. At most ``fix_rounds`` rounds.
 4b. **Completeness (``more_parts`` calls).** Code lists each sentence that prints a number no recorded value cites
@@ -40,7 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
-from . import curate, docmap, pgraph
+from . import curate, docmap, figurerows, pgraph
 from .build import Builder
 from .lines import compile_lines, expand, split_top
 from .sentences import numbers
@@ -62,6 +66,10 @@ SECTIONS = {
                "result values with their Variables and targets, from the text and cell by cell from the tables",
     "claims": "the source's claims and hypotheses in your own words, each linked to the tests and results that "
               "support it",
+    "figures": "the values plotted in the figures read below from their drawings, each on the record it belongs to "
+               "(the caption and the legend say which series is which sample or condition), with its figure point "
+               "as evidence (`.conditions.x = 45 % @fig2b:s1.m3`, the number as read there); a figure not read is "
+               "left out",
 }
 CARD_LABELS = ["ChemicalSpecies", "Material", "Catalyst", "CatalystSample", "Preparation", "ProcedureStep",
                "Characterization", "CatalystState", "Instrument", "CatalyticTest", "Reactor", "Feed", "Reaction",
@@ -168,6 +176,11 @@ def _near(a: float, b: float) -> bool:
     return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
 
 
+def figurerows_ok() -> bool:
+    """Figures are read when the PDF reader (the pdf extra) is installed."""
+    return docmap.available()
+
+
 def rules(repo: Path) -> str:
     f = repo / "skills" / "curate-corpus" / "references" / "lines.md"
     if f.is_file():
@@ -197,8 +210,10 @@ class Run:
                        "below. Write only lines, in one fenced block. Cite sentence ids from the source's text; never "
                        "invent a number, and leave out what the source does not state.\n\n" + rules(self.repo)
                        + "\n\n# Schema\n\n" + schema_card(b.spec))
+        self.figures = figurerows.read_figures(self.folder, workers) if figurerows_ok() else {}
         self.context = ("# The source, sentence by sentence\n\n" + paper_text(b) + "\n\n# Its tables\n\n"
-                        + tables_text(self.folder))
+                        + tables_text(self.folder) + "\n\n# Its figures, read from their drawings\n\n"
+                        + figurerows.summary(self.figures))
         self.calls: list[dict] = []
 
     def ask(self, label: str, task: str, model: Model | None = None, messages: list[dict] | None = None) -> str:
@@ -223,7 +238,7 @@ class Run:
                         "yet. Put each under the section that will describe it, headed by its name:\n" + heads)
         for k in range(self.fix_rounds):
             b = Builder(self.folder, self.repo)
-            problems = compile_lines(b, text) + missing_required(b, text)
+            problems = compile_lines(b, text, self.figures) + missing_required(b, text)
             if not problems:
                 break
             text = self.fix("registry", text, problems, k + 1)
@@ -262,10 +277,10 @@ class Run:
 
     def compile_all(self, registry: str, texts: dict[str, str]) -> tuple[Builder, dict[str, list[str]]]:
         b = Builder(self.folder, self.repo)
-        out = {"registry": compile_lines(b, registry)}
+        out = {"registry": compile_lines(b, registry, self.figures)}
         self.made: dict[int, str] = {id(v): "registry" for _, _, v in values_of(b)}
         for name, text in texts.items():                 # each section starts with no current record
-            out[name] = compile_lines(b, text)
+            out[name] = compile_lines(b, text, self.figures)
             for _, _, v in values_of(b):                  # the values this section wrote
                 self.made.setdefault(id(v), name)
         return b, out
@@ -409,6 +424,10 @@ class Run:
         nodes, links = b.records()
         summary: dict = {"failed": failed, "left_out": left_out, "registry_problems": final["registry"],
                          "records": len(nodes), "links": len(links), "written": False,
+                         "figures_not_read": {k: r.get("not_read") or [f"{k}{p['panel']}: {p['refused'][:120]}"
+                                                                      for p in r["panels"] if "refused" in p]
+                                              for k, r in self.figures.items()
+                                              if r.get("not_read") or any("refused" in p for p in r["panels"])},
                          "value_check": {**getattr(self, "checked", {}), "items": flagged} if self.checker else None}
         if not any(final.values()) and nodes:
             b.write()
