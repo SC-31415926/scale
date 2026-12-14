@@ -16,7 +16,9 @@ Code does the reading and the checking; the model writes lines (:mod:`scale.line
    document map are read from their drawings first (:mod:`scale.figurerows`); the figures section records their
    points with the point as evidence (``@fig2b:s1.m3``), and the compiler checks each number against the reading. A
    figure the map could not place, a raster figure and a panel that cannot be calibrated are named in the summary
-   (``figures_not_read``), for a reading by eye.
+   (``figures_not_read``). Those panels are cropped for a reading by eye (:mod:`scale.rasterfigure`): a figure
+   reader model reads each twice on its own (``--figure-reader-model``), or a reader writes the readings before
+   the run; a point both readings agree on is cited like a vector point, and the rest is listed as unconfirmed.
 4. **Fix (a call per section with problems).** Everything is compiled into one build; each section's problems go back
    with its numbered lines, and the section comes back whole. At most ``fix_rounds`` rounds.
 4b. **Completeness (``more_parts`` calls).** Code lists each sentence that prints a number no recorded value cites
@@ -44,7 +46,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
-from . import curate, docmap, figurerows, pgraph
+from . import curate, docmap, figurerows, pgraph, rasterfigure
 from .build import Builder
 from .lines import compile_lines, expand, split_top
 from .sentences import numbers
@@ -202,7 +204,8 @@ def fences(text: str) -> str:
 # ------------------------------------------------------------------------------------------------ the run
 class Run:
     def __init__(self, folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 2,
-                 checker: Model | None = None, more_parts: int = 3):
+                 checker: Model | None = None, more_parts: int = 3, figure_reader: Model | None = None,
+                 figure_reads: int = 2, figure_reader_openai: bool = False):
         self.folder, self.model, self.workers, self.fix_rounds = Path(folder), model, workers, fix_rounds
         self.checker, self.more_parts = checker, more_parts
         b = Builder(self.folder, repo)
@@ -214,6 +217,13 @@ class Run:
                        "invent a number, and leave out what the source does not state.\n\n" + rules(self.repo)
                        + "\n\n# Schema\n\n" + schema_card(b.spec))
         self.figures = figurerows.read_figures(self.folder, workers) if figurerows_ok() else {}
+        self.raster_jobs: list[dict] = []
+        if self.figures:                    # panels the drawing cannot give: cropped, read by eye, then merged
+            self.raster_jobs = rasterfigure.jobs(self.folder, self.figures)
+            if self.raster_jobs and figure_reader is not None:
+                rasterfigure.read(self.folder, figure_reader, figure_reads, openai=figure_reader_openai,
+                                  workers=workers)
+            rasterfigure.merge(self.folder, self.figures)
         self.context = ("# The source, sentence by sentence\n\n" + paper_text(b) + "\n\n# Its tables\n\n"
                         + tables_text(self.folder) + "\n\n# Its figures, read from their drawings\n\n"
                         + figurerows.summary(self.figures))
@@ -429,6 +439,12 @@ class Run:
         nodes, links = b.records()
         summary: dict = {"failed": failed, "left_out": left_out, "registry_problems": final["registry"],
                          "records": len(nodes), "links": len(links), "written": False,
+                         "raster_panels": {"jobs": len(self.raster_jobs),
+                                           "read": sum(1 for r in self.figures.values() for p in r["panels"]
+                                                       if p.get("read", {}).get("raster")),
+                                           "unconfirmed": {f"{k}{p['panel']}": p["read"]["unconfirmed"]
+                                                           for k, r in self.figures.items() for p in r["panels"]
+                                                           if p.get("read", {}).get("unconfirmed")}},
                          "figures_not_read": {k: r.get("not_read") or [f"{k}{p['panel']}: {p['refused'][:120]}"
                                                                       for p in r["panels"] if "refused" in p]
                                               for k, r in self.figures.items()
@@ -448,11 +464,14 @@ class Run:
 
 
 def curate_folder(folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 2,
-                  checker: Model | None = None, more_parts: int = 3) -> dict:
+                  checker: Model | None = None, more_parts: int = 3, figure_reader: Model | None = None,
+                  figure_reads: int = 2, figure_reader_openai: bool = False) -> dict:
     """Curate one folder (see the module docstring); returns the summary also written to work/lines/summary.json.
     ``checker``: the model of the second reading (None: no value check); ``more_parts``: the completeness calls (0:
-    none)."""
-    return Run(folder, model, repo, workers, fix_rounds, checker, more_parts).run()
+    none); ``figure_reader``: a vision-capable model that reads the raster panels ``figure_reads`` times each (None:
+    only readings already in work/figures/raster/ are used)."""
+    return Run(folder, model, repo, workers, fix_rounds, checker, more_parts, figure_reader, figure_reads,
+               figure_reader_openai).run()
 
 
 # ------------------------------------------------------------------------------------------------ models
@@ -520,6 +539,10 @@ def main(argv: list[str] | None = None) -> int:
                     "none: no value check")
     ap.add_argument("--checker-extra", default="{}", help="JSON fields for the checker's requests")
     ap.add_argument("--more-parts", type=int, default=3, help="completeness calls (0: none)")
+    ap.add_argument("--figure-reader-model", help="a vision-capable model that reads raster figure panels (same "
+                    "endpoint); none: only readings already written in work/figures/raster/ are used")
+    ap.add_argument("--figure-reader-extra", default="{}", help="JSON fields for the figure reader's requests")
+    ap.add_argument("--figure-reads", type=int, default=2, help="independent readings of each raster panel")
     a = ap.parse_args(argv)
 
     def client(name, extra):
@@ -530,8 +553,10 @@ def main(argv: list[str] | None = None) -> int:
         return messages_client(name)
     model = client(a.model, a.extra)
     checker = client(a.checker_model, a.checker_extra) if a.checker_model else None
+    reader = client(a.figure_reader_model, a.figure_reader_extra) if a.figure_reader_model else None
     s = curate_folder(a.folder, model, workers=a.workers, fix_rounds=a.fix_rounds, checker=checker,
-                      more_parts=a.more_parts)
+                      more_parts=a.more_parts, figure_reader=reader, figure_reads=a.figure_reads,
+                      figure_reader_openai=bool(a.base_url))
     print(json.dumps({k: v for k, v in s.items() if k != "calls"}, indent=1, default=str))
     return 0 if s["written"] and not s.get("check_errors") and not s["left_out"] and not s["failed"] else 1
 

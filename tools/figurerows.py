@@ -93,10 +93,10 @@ def read_figure(folder: Path, m: dict, fig: dict, max_points: int = 200) -> dict
     """One figure: its panels, each read or refused with the reason."""
     out = {"key": fig["key"], "label": fig.get("label"), "caption": fig.get("caption"), "page": fig.get("page"),
            "panels": []}
-    if fig.get("kind") not in ("vector", "mixed") or not fig.get("region"):
-        out["not_read"] = (f"a {fig.get('kind')} figure: read it by eye" if fig.get("region")
-                           else "the document map found no region for it: read it by eye")
+    if not fig.get("region"):
+        out["not_read"] = "the document map found no region for it: read it by eye"
         return out
+    raster = fig.get("kind") not in ("vector", "mixed")
     pdf = _pdf_path(folder, m, fig)
     if pdf is None:
         out["not_read"] = "its PDF is not in the folder"
@@ -113,6 +113,10 @@ def read_figure(folder: Path, m: dict, fig: dict, max_points: int = 200) -> dict
         letters = _letters(page, rect, body)
     for panel, region in panel_regions(fig["region"], letters):
         entry = {"panel": panel, "region": region}
+        if raster:                                  # an embedded image or a scanned page: for a reading by eye
+            entry["refused"] = f"a {fig.get('kind')} figure: an image, not drawn paths: read it by eye"
+            out["panels"].append(entry)
+            continue
         try:
             entry["read"] = vectorfigure.read_panel(pdf, fig["pdf_page"], region, max_points=max_points)
         except ScaleError as e:
@@ -152,14 +156,21 @@ def summary(readings: dict[str, dict]) -> str:
         out.append(head)
         for p in r["panels"]:
             name = f"{key}{p['panel']}"
+            if p.get("nothing_plotted"):
+                out.append(f"panel {name}: nothing plotted ({p['nothing_plotted'][:120]})")
+                continue
             if "refused" in p:
                 out.append(f"panel {name}: not read ({p['refused'][:160]})")
                 continue
             rd = p["read"]
-            cal = rd["calibration"]
-            ticks = {a: ", ".join(t["label"] for t in cal[a]["ticks"]) for a in ("x", "y")}
-            out.append(f"panel {name}: x ticks {ticks['x']} ({cal['x']['scale']}); "
-                       f"y ticks {ticks['y']} ({cal['y']['scale']})")
+            if rd.get("raster"):                         # read by eye (scale.rasterfigure)
+                ax = rd.get("axes") or {}
+                out.append(f"panel {name} ({rd['evidence']['note']}): x {ax.get('x', '?')}; y {ax.get('y', '?')}")
+            else:
+                cal = rd["calibration"]
+                ticks = {a: ", ".join(t["label"] for t in cal[a]["ticks"]) for a in ("x", "y")}
+                out.append(f"panel {name}: x ticks {ticks['x']} ({cal['x']['scale']}); "
+                           f"y ticks {ticks['y']} ({cal['y']['scale']})")
             for s in rd["series"]:
                 label = f" legend {s['legend']}" if s.get("legend") else ""
                 pts = []
