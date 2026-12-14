@@ -5,5 +5,5 @@
   makes, and every later step, filter, rule, comparison, evidence item and the result stay SCALE's
   (`tools/graphquery.py`; docs/querying.md, "How plans are run"). GRAPH is the default wherever the pinned runtime is
   installed; `SCALE_QUERY_ENGINE=scale` runs every step on SCALE's engine, which also takes over when GRAPH is missing
-  or cannot complete a request. `graph-runtime-sci` is pinned to 0.3.0 (contract `graph-runtime/v0.3`, which adds a
+  or cannot complete a request. `graph-runtime-sci` is pinned to 0.4.0 (contract `graph-runtime/v0.3`, which adds a
   pattern's prefix counts and its rows as a table).
