@@ -289,6 +289,66 @@ def test_a_figure_on_a_scanned_page_is_the_space_between_the_text_above_and_its_
     assert f2["region"][1] < 120 / h
 
 
+def test_a_table_on_a_scanned_page_is_rebuilt_from_its_ocr_layer(tmp_path):
+    doc = pymupdf.open()
+    p = scanned_page(doc)
+    for i in range(4):
+        ocr(p, 40, 60 + 14 * i, BODY[:90] if i % 2 == 0 else BODY[90:])
+    ocr(p, 120, 140, "Table II. Methanol Produced over the Catalysts", size=8)   # numbered as older papers do
+    for x, t in [(60, "Catalyst"), (200, "Volume"), (300, "Methanol"), (400, "Conversion")]:
+        ocr(p, x, 160, t, size=7)
+    for x, t in [(70, "(1)"), (205, "(2)"), (310, "(3)"), (410, "(4)")]:      # the column numbers under the header
+        ocr(p, x, 170, t, size=7)
+    for x, t in [(200, "Cc."), (300, "G./hr."), (400, "%")]:
+        ocr(p, x, 180, t, size=7)
+    for k, (cat, vol, meoh, conv) in enumerate([("Zinc oxide", "250", "87", "8.2"), ("Basic zinc", "", "", ""),
+                                                ("chromate", "250", "137.5", "7.4")]):
+        y = 192 + 10 * k
+        for x, t in [(60, cat), (205, vol), (305, meoh), (410, conv)]:
+            if t:
+                ocr(p, x, y, t, size=7)
+    ocr(p, 60, 230, "Kp [X 10-]", size=7)                 # a power of ten whose exponent the OCR lost
+    for x, t in [(205, "60.6"), (305, "17.8"), (410, "6.62")]:
+        ocr(p, x, 230, t, size=7)
+    for i in range(3):                                      # the body text again
+        ocr(p, 40, 270 + 14 * i, BODY[:90] if i % 2 == 0 else BODY[90:])
+    doc.save(tmp_path / "p.pdf")
+    curate.start(tmp_path / "w", pdf=tmp_path / "p.pdf", repo=REPO)
+    t = load_doc(tmp_path / "w" / layout.SOURCE_MAP)["tables"][0]
+    assert (t["key"], t["label"]) == ("tab2", "Table II")
+    seg = t["segments"][0]
+    assert seg["ocr"] is True and "page image" in seg["note"]
+    rows = [line.split("\t") for line in (tmp_path / "w" / seg["tsv"]).read_text().splitlines()]
+    assert rows[0] == ["Catalyst (1)", "Volume (2) Cc.", "Methanol (3) G./hr.", "Conversion (4) %"]
+    assert rows[1] == ["Zinc oxide", "250", "87", "8.2"]
+    assert rows[2] == ["Basic zinc chromate", "250", "137.5", "7.4"]   # a label over two lines is one row
+    assert seg["powers_unread"] == [{"row": 3, "header": "Kp [X 10-]"}]
+    md = (tmp_path / "w" / layout.SOURCE_MAP_SUMMARY).read_text()
+    assert "exponent the text does not hold: read it on the page image" in md and "OCR text of a scanned page" in md
+
+
+@pytest.mark.parametrize("line, key", [("Table II\u2014Comparative Hourly Production", "tab2"),
+                                       ("TABLE IV. Life of the catalysts", "tab4"), ("Table 3\u2013Rates", "tab3"),
+                                       ("Figure 5\u2014Approximate Rates of Pressure Drop", "fig5"),
+                                       ("Table I gives the results", None), ("Table Illustrated", None)])
+def test_a_caption_numbered_in_roman_numerals_or_set_off_by_a_dash_is_read(line, key):
+    lines = [{"text": line, "box": (72, 100, 400, 110), "size": 10.0, "bold": False, "block": line}]
+    got = docmap._captions(lines, 10.0, False)
+    assert [c["id"] for c in got] == ([key] if key else [])
+
+
+@pytest.mark.parametrize("text, ids", [("p. 4, Table II", {"tab2"}), ("Tables III and IV", {"tab3", "tab4"}),
+                                       ("Figure XIV", {"fig14"}), ("Table I gives", {"tab1"}), ("Table Is", set())])
+def test_a_figure_or_table_numbered_in_roman_numerals_is_named_by_its_number(text, ids):
+    assert docmap.refs(text) == ids
+
+
+def test_a_row_header_with_a_power_of_ten_is_listed_with_its_factor():
+    got = docmap._factors([["", "300 C", "350 C"], ["Kp × 10⁵", "1.93", "5.61"], ["Kp [X 10·]", "60.6", "17.8"]])
+    assert got["row_factors"] == [{"row": 1, "header": "Kp × 10⁵", "factor": pytest.approx(1e-5)}]
+    assert got["powers_unread"] == [{"row": 2, "header": "Kp [X 10·]"}] and "column_factors" not in got
+
+
 def test_every_si_file_is_mapped_by_its_recorded_identity(folder, tmp_path, capsys):
     side = tmp_path / "files"
     side.mkdir()
