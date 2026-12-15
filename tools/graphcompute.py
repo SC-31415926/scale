@@ -27,8 +27,8 @@ SCALE builds an immutable GRAPH projection of a document and runs one GRAPH requ
   source, locator, kind and the quote as the document holds it). An operation GRAPH does not provide is its
   ``unsupported`` result, with GRAPH's message.
 
-Everything is deterministic: the same document, schema, view, operation and parameters give the same result,
-``result_id`` included (timings are left out). :class:`Prepared` holds what a computation reuses; a caller keeps it
+Everything is deterministic: the same document, schema, view, operation, parameters and GRAPH version give the same
+result, ``result_id`` included (timings are left out). :class:`Prepared` holds what a computation reuses; a caller keeps it
 per document digest (``ScaleToolkit`` keeps it with a loaded document while its file is unchanged).
 """
 
@@ -40,7 +40,7 @@ from . import pgraph
 from .util import ScaleError
 
 DISTRIBUTION = "graph-runtime-sci"
-PINNED = "0.3.0"                         # the exact version pyproject.toml pins: a new one is a deliberate change
+PINNED = "0.4.0"                         # the exact version pyproject.toml pins: a new one is a deliberate change
 EVIDENCE_FIELDS = ("id", "source", "locator", "kind", "evidence_type", "quote", "note")
 SUMMARY_WITNESSES = 20
 

@@ -55,8 +55,8 @@ def test_graph_runtime_is_pinned_exactly_and_installed_at_that_version():
     text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
     deps = re.search(r"^dependencies = \[(.*?)\]", text, re.M | re.S).group(1)
     pins = re.findall(r'"graph-runtime-sci([^"]*)"', deps)
-    assert pins == ["==0.3.0"], "graph-runtime-sci is a regular dependency pinned to exactly 0.3.0"
-    assert graphcompute.PINNED == "0.3.0" == version("graph-runtime-sci")
+    assert pins == ["==0.4.0"], "graph-runtime-sci is a regular dependency pinned to exactly 0.4.0"
+    assert graphcompute.PINNED == "0.4.0" == version("graph-runtime-sci")
     import graph_runtime
     assert graph_runtime.__version__ == graphcompute.PINNED and graph_runtime.CONTRACT == "graph-runtime/v0.3"
 

@@ -533,8 +533,9 @@ scale graph compute graph.json --op shortest_path --format summary --params \
   `result_id`), `verified` (what GRAPH's `verify_result` finds wrong with the answer against the records: nothing,
   when it checks out) and `witnesses`: every record the answer names, with its label (or link type), name, a link's
   ends and its evidence items (source, locator, kind, and the quote as the document holds it). An operation GRAPH does
-  not provide is its `unsupported` result, with GRAPH's message. The same document, schema, view, operation and
-  parameters give the same result.
+  not provide is its `unsupported` result, with GRAPH's message. The same document, schema, view, operation,
+  parameters and GRAPH version give the same result (a result names the runtime version, so its `result_id` changes
+  with the pin).
 - **Access.** With `--public` or `--as ID` (the tool's `viewer`, `[]` for the public) the computation runs on the view
   `scale graph filter` makes for that reader: a record the reader may not see is not in the graph, so no witness,
   count or ranking names it or depends on it. Without one it runs on the whole document, and the result goes only
