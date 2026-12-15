@@ -511,8 +511,8 @@ capabilities:
 - name: Weekly feedback digest (topics with options for the reviewers; it decides nothing, it points people to pull requests)
   status: functioning
   where: scale triage publish, .github/workflows/triage.yml
-  tests: [test_the_digest_decides_nothing_and_points_to_pull_requests, test_cli_end_to_end_offline]
-  notes: Publishing uses gh and runs in GitHub Actions; not yet exercised on the live repository.
+  tests: [test_the_digest_decides_nothing_and_points_to_pull_requests, test_cli_end_to_end_offline, test_a_digest_longer_than_github_takes_continues_in_comments_cut_between_topics, test_the_digest_thanks_only_issues_and_pull_requests_still_open, test_a_long_digest_takes_its_state_only_once_every_part_is_posted]
+  notes: Publishing uses gh and runs in GitHub Actions. A digest longer than GitHub's issue limit continues in comments on the digest issue, cut between topics; its state is written last, so a digest that failed half way is not taken as published. Only issues and pull requests still open are thanked with a link, once per number.
 - name: Agent reasoning for triage proposals
   status: mocked
   notes: Built-in proposals are rule-based and never recommend; the project's own agent system plugs in through SCALE_TRIAGE_COMMAND or --proposals.

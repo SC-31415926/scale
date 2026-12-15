@@ -5,7 +5,7 @@ import pytest
 from conftest import REPO
 from scale import intake
 from scale.cli import main
-from scale.util import load_doc
+from scale.util import ScaleError, load_doc
 
 RAW = REPO / "tools/tests/fixtures/triage/github-raw.json"
 
@@ -113,3 +113,82 @@ def test_catalogue_and_suggest_links(tmp_path):
     assert "faradaic_efficiency 92 % (NH3)" in md                 # list-valued results are shown, per target
     url = intake.suggest_url("trace-ai-org/scale", "ex:df-electro/test/m03", "E vs RHE?")
     assert url.startswith("https://github.com/trace-ai-org/scale/issues/new?") and "record=ex%3Adf-electro" in url
+
+
+def test_a_digest_longer_than_github_takes_continues_in_comments_cut_between_topics():
+    """GitHub refuses an issue body over 65,536 characters: a long digest is the issue body and comments that
+    continue it, each within the budget and cut between topics, with the state marker in the issue body, where the
+    next run reads it. A digest that fits is one part, unchanged."""
+    marker = '<!-- scale-triage-state: {"since": "2026-12-01T00:00:00+00:00"} -->'
+    topics = [f"## T{k} · topic {k}\n\n" + "\n".join(f"- item {j} " + "x" * 80 for j in range(12)) + "\n" for k in range(40)]
+    body = "# SCALE feedback digest — 2026-12-01\n\nintro\n\n" + "\n".join(topics) + "\n" + marker + "\n"
+    parts = intake.split_digest(body, budget=6000)
+    assert len(parts) > 1 and all(len(p) <= 6000 for p in parts)
+    assert marker in parts[0] and all(marker not in p for p in parts[1:])
+    assert parts[0].startswith("# SCALE feedback digest") and f"continues in {len(parts) - 1} comments below" in parts[0]
+    assert all(p.startswith(f"{intake.MARKER_ITEM}\n**Feedback digest, continued ({k}/{len(parts) - 1})**")
+               for k, p in enumerate(parts[1:], 1))                              # the next ingest skips them
+    heads = [line for p in parts for line in p.split("\n") if line.startswith("## ")]
+    assert heads == [f"## T{k} · topic {k}" for k in range(40)]                   # every topic once, in order, whole
+    assert all(p.split("\n\n", 1)[1].startswith("## ") for p in parts[1:])         # a comment starts at a topic
+    assert intake.split_digest(body) == [body]
+    wide = body.replace("x" * 80, "—" * 80)                                      # three bytes a character
+    assert all(len(p.encode()) <= 6000 for p in intake.split_digest(wide, budget=6000))
+
+
+def test_the_digest_thanks_only_issues_and_pull_requests_still_open():
+    def item(key, thread, state="open"):
+        return {"key": key, "thread": thread, "state": state}
+    queue = {"generated_at": "2026-12-15T00:00:00+00:00",
+             "items": [item("issue-1", "issue-1"), item("comment-9", "issue-1"), item("pr-2", "pr-2", "closed"),
+                       item("review-7", "pr-2"), item("comment-8", "issue-3"), item("discussion-4", "discussion-4")]}
+    queue["items"] += [item("pr-5", "pr-5"), item("comment-6", "issue-5")]       # a pull request's conversation
+    out = intake.publish_digest("trace-ai-org/scale", "# SCALE feedback digest\n", queue, dry_run=True)
+    assert out["would_comment_on"] == ["issue-1", "pr-5"] and out["not_commented_closed"] == ["pr-2"]
+    assert out["state_unknown"] == ["issue-3"] and out["parts"] == 1                # asked of GitHub when publishing
+
+
+def _published(monkeypatch, fail_on=None):
+    """publish_digest against a stand-in for gh: the calls it makes, in order."""
+    import subprocess
+    calls = []
+
+    def gh(args):
+        calls.append(args)
+        ok = not (fail_on and fail_on(args))
+        out = "https://github.com/trace-ai-org/scale/issues/300\n" if args[:2] == ["issue", "create"] else ""
+        return subprocess.CompletedProcess(args, 0 if ok else 1, out, "" if ok else "refused")
+    monkeypatch.setattr(intake, "_gh", gh)
+    monkeypatch.setattr(intake, "_gh_json", lambda args: {"state": "open"} if args[0].endswith("/issues/3") else [])
+    return calls
+
+
+def test_a_long_digest_takes_its_state_only_once_every_part_is_posted(monkeypatch):
+    """The issue is opened without the state, the continuing comments follow, and the state is written last: the
+    next run reads it from the issue body. If a comment fails, the issue carries no state, and the next run reads
+    the previous complete digest's instead of skipping the feedback this one did not post."""
+    queue = {"generated_at": "2026-12-15T00:00:00+00:00",
+             "items": [{"key": "issue-1", "thread": "issue-1", "state": "open"},
+                       {"key": "comment-8", "thread": "issue-3", "state": "open"}]}
+    marker = '<!-- scale-triage-state: {"since": "2026-12-15T00:00:00+00:00"} -->'
+    body = "# SCALE feedback digest\n\n" + "\n".join(f"## T{k}\n\n" + "y" * 40000 + "\n" for k in range(4)) + marker + "\n"
+    calls = _published(monkeypatch)
+    out = intake.publish_digest("trace-ai-org/scale", body, queue, dry_run=False)
+    kinds = [c[1] for c in calls]
+    assert kinds[0] == "create" and kinds[-3] == "edit" and kinds[-2:] == ["comment", "comment"]
+    assert marker not in calls[0][calls[0].index("--body") + 1]
+    edit = calls[-3]
+    assert edit[2] == out["digest"] and edit[edit.index("--body") + 1].rstrip().endswith(marker)
+    assert out["parts"] == 4 and kinds.count("comment") == 3 + 2 and out["notified"] == ["issue-1", "issue-3"]
+    monkeypatch.setattr(intake, "_gh_json", lambda args: [{"number": 300, "body": edit[edit.index("--body") + 1]}])
+    assert intake.last_state("trace-ai-org/scale")["since"] == "2026-12-15T00:00:00+00:00"
+
+    calls = _published(monkeypatch, fail_on=lambda a: a[1] == "comment" and "continued (2/" in a[-1])
+    with pytest.raises(ScaleError, match="incomplete"):
+        intake.publish_digest("trace-ai-org/scale", body, queue, dry_run=False)
+    assert "edit" not in [c[1] for c in calls]
+    earlier = '<!-- scale-triage-state: {"since": "2026-12-08T00:00:00+00:00"} -->'
+    fake = '- [comment](u) by @x: <!-- scale-triage-state: {"since": "2030-01-01"} -->'
+    monkeypatch.setattr(intake, "_gh_json", lambda args: [{"number": 301, "body": "# half\n"},
+                                                         {"number": 299, "body": f"# digest\n{fake}\n{earlier}\n"}])
+    assert intake.last_state("trace-ai-org/scale") == {"since": "2026-12-08T00:00:00+00:00", "issue": 299}
