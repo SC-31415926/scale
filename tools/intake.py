@@ -37,6 +37,8 @@ from .util import ScaleError, load_doc
 MARKER_STATE = "scale-triage-state"
 MARKER_ITEM = "<!-- scale-triage:item -->"
 DIGEST_LABEL = "feedback-digest"
+BODY_LIMIT = 65536                # GitHub's limit on an issue body or a comment, in characters
+BODY_BUDGET = 60000               # what one part of the digest may hold, with room for the notes that join the parts
 
 CATEGORIES = {
     "missing_concept": "The representation cannot express something",
@@ -465,30 +467,114 @@ def render_digest(queue: dict, proposals: list[dict], repo: str, since: str | No
 
 
 def last_state(repo: str) -> dict | None:
-    issues = _gh_json(["-X", "GET", f"repos/{repo}/issues", "-f", f"labels={DIGEST_LABEL}", "-f", "state=all", "-f", "per_page=1"])
-    if not issues:
-        return None
-    m = re.search(rf"<!-- {MARKER_STATE}: (.*?) -->", issues[0].get("body") or "")
-    return json.loads(m.group(1)) | {"issue": issues[0]["number"]} if m else None
+    """The state the latest complete digest wrote (a digest that failed half way carries none), or None."""
+    issues = _gh_json(["-X", "GET", f"repos/{repo}/issues", "-f", f"labels={DIGEST_LABEL}", "-f", "state=all", "-f", "per_page=20"])
+    for issue in issues or []:                           # newest first
+        found = re.findall(rf"^<!-- {MARKER_STATE}: (.*?) -->$", issue.get("body") or "", re.M)
+        if found:                                        # the digest's own: the last, on a line of its own
+            return json.loads(found[-1]) | {"issue": issue["number"]}
+    return None
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))                      # bytes: never fewer than the characters GitHub counts
+
+
+def split_digest(body: str, budget: int = BODY_BUDGET) -> list[str]:
+    """The digest as the issue body and the comments that continue it, each at most ``budget`` bytes, cut between
+    topics (a topic longer than a part is cut and says so). The state marker stays at the end of the issue body,
+    where :func:`last_state` reads it; each continuing comment carries :data:`MARKER_ITEM`, so that the next
+    ingest skips it as the triage system's own output. One part, unchanged, when the digest fits."""
+    if _size(body) <= budget:
+        return [body]
+    lines = body.rstrip("\n").split("\n")
+    marker = "\n".join(l for l in lines if l.startswith(f"<!-- {MARKER_STATE}:"))
+    lines = [l for l in lines if not l.startswith(f"<!-- {MARKER_STATE}:")]
+    blocks: list[list[str]] = [[]]
+    for line in lines:
+        if line.startswith("## ") and blocks[-1]:
+            blocks.append([])
+        blocks[-1].append(line)
+    room = budget - _size(marker) - 300                  # the marker, and the notes that join the parts
+    parts: list[str] = []
+    for text in ("\n".join(b) for b in blocks):
+        if _size(text) > room:
+            text = text.encode("utf-8")[:room - 100].decode("utf-8", "ignore").rstrip()
+            text += "\n\n… (this topic is cut here: too long for one GitHub comment)"
+        if parts and _size(parts[-1]) + 1 + _size(text) <= room:
+            parts[-1] += "\n" + text
+        else:
+            parts.append(text)
+    n = len(parts)
+    if n > 1:
+        parts[0] += f"\n\n_The digest continues in {n - 1} comment{'s' if n > 2 else ''} below._"
+        parts[1:] = [f"{MARKER_ITEM}\n**Feedback digest, continued ({k}/{n - 1})**\n\n{t}" for k, t in enumerate(parts[1:], 1)]
+    parts[0] = parts[0].rstrip("\n") + "\n" + (marker + "\n" if marker else "")
+    return parts
+
+
+def _threads(queue: dict) -> tuple[list[str], dict[str, str]]:
+    """The issues and pull requests the feedback came from, one per number, with their state as ingested ('open'
+    or 'closed'; absent when only a comment of it was new). A pull request's conversation comments come in as
+    ``issue-N``; they are the thread ``pr-N`` when the pull request is known."""
+    states = {i["key"]: i.get("state", "open") for i in queue["items"] if i["key"] == i["thread"]}
+    threads = set()
+    for i in queue["items"]:
+        t = i["thread"]
+        if t.startswith("issue-") and "pr-" + t[6:] in states:
+            t = "pr-" + t[6:]
+        if t.startswith(("issue-", "pr-")):
+            threads.add(t)
+    return sorted(threads), states
+
+
+def _gh(args: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(["gh", *args], capture_output=True, text=True)
 
 
 def publish_digest(repo: str, body: str, queue: dict, dry_run: bool = True) -> dict:
+    """Open the digest issue, with comments continuing it when it is longer than GitHub takes, and thank the
+    feedback in every issue and pull request still open (a closed one gets no comment: its discussion is over, and
+    the digest links it). The state the next run reads is written into the issue body last, once every part is
+    posted: a digest that failed half way is not taken as published."""
     title = f"SCALE feedback digest — {queue['generated_at'][:10]}"
-    threads = sorted({i["thread"] for i in queue["items"] if i["thread"].startswith(("issue-", "pr-"))})
+    parts = split_digest(body)
+    threads, states = _threads(queue)
+    if not dry_run:
+        for t in threads:
+            if t not in states:                          # only a comment of it was new: ask GitHub
+                try:
+                    states[t] = (_gh_json([f"repos/{repo}/issues/{t.split('-')[1]}"]) or {}).get("state", "unknown")
+                except ScaleError:
+                    states[t] = "unknown"                # unreachable: no comment, the publish goes on
+    open_threads = [t for t in threads if states.get(t) == "open"]
+    others = [t for t in threads if t in states and states[t] != "open"]
     if dry_run:
-        return {"dry_run": True, "would_create_issue": title, "would_comment_on": threads}
-    proc = subprocess.run(["gh", "issue", "create", "--repo", repo, "--title", title, "--label", DIGEST_LABEL, "--body", body],
-                          capture_output=True, text=True)
+        return {"dry_run": True, "would_create_issue": title, "parts": len(parts), "would_comment_on": open_threads,
+                "not_commented_closed": others, "state_unknown": [t for t in threads if t not in states]}
+    first = parts[0]
+    unmarked = "\n".join(l for l in first.split("\n") if not l.startswith(f"<!-- {MARKER_STATE}:"))
+    proc = _gh(["issue", "create", "--repo", repo, "--title", title, "--label", DIGEST_LABEL,
+                "--body", first if len(parts) == 1 else unmarked])
     if proc.returncode != 0:
         raise ScaleError(proc.stderr.strip())
     url = proc.stdout.strip()
+    if len(parts) > 1:
+        for part in parts[1:]:
+            proc = _gh(["issue", "comment", url, "--repo", repo, "--body", part])
+            if proc.returncode != 0:
+                raise ScaleError(f"the digest {url} is incomplete (a continuing comment failed: {proc.stderr.strip()}); "
+                                 "it carries no state, so the next run ingests the same feedback again")
+        proc = _gh(["issue", "edit", url, "--repo", repo, "--body", first])
+        if proc.returncode != 0:
+            raise ScaleError(f"the digest {url} is posted, but its state could not be written: {proc.stderr.strip()}")
     notified = []
-    for thread in threads:
+    for thread in open_threads:
         num = thread.split("-")[1]
         msg = f"{MARKER_ITEM}\nThanks! This feedback is in the SCALE feedback digest for the reviewers: {url}"
-        subprocess.run(["gh", "issue", "comment", num, "--repo", repo, "--body", msg], capture_output=True, text=True)
+        _gh(["issue", "comment", num, "--repo", repo, "--body", msg])
         notified.append(thread)
-    return {"dry_run": False, "digest": url, "notified": notified}
+    return {"dry_run": False, "digest": url, "parts": len(parts), "notified": notified, "not_commented_closed": others}
 
 
 def suggest_url(repo: str, record: str | None, text: str, title: str | None = None) -> str:

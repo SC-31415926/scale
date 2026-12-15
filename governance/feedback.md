@@ -38,7 +38,9 @@ feedback digest issue (label feedback-digest) ──► a person hands a topic t
                                                    its reviews decide
 ```
 
-- Each thread you took part in gets a link to the digest, so you can follow the discussion.
+- Each open issue or pull request you took part in gets a link to the digest, so you can follow the discussion; a
+  closed one gets no comment (the digest links it). A digest longer than GitHub takes in one issue continues in
+  comments on it, cut between topics.
 - Topics are grouped: replies, "+1"s, near-duplicate issues and anything that mentions the same
   record, gap or competency question end up together.
 - Categories suggest the path. Only a **missing concept** can lead to a schema change; a new concept
