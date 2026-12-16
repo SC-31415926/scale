@@ -280,7 +280,7 @@
         "origin": "synthetic",
         "quantity_kind": "density",
         "scale": "quantitative",
-        "unit": "g/cm2"
+        "unit": "g/cm3"
       }
     },
     {

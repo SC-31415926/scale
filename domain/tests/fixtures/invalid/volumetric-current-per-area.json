@@ -364,7 +364,7 @@
         "origin": "synthetic",
         "quantity_kind": "volumetric_current_density",
         "scale": "quantitative",
-        "unit": "A/cm2"
+        "unit": "A/cm3"
       }
     },
     {
