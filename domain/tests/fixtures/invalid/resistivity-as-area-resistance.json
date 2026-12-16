@@ -291,7 +291,7 @@
         "origin": "synthetic",
         "quantity_kind": "electric_resistivity",
         "scale": "quantitative",
-        "unit": "ohm cm2"
+        "unit": "ohm cm"
       }
     },
     {

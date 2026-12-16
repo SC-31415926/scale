@@ -315,7 +315,7 @@
         "origin": "synthetic",
         "quantity_kind": "electric_charge",
         "scale": "quantitative",
-        "unit": "mF/cm2"
+        "unit": "mC/cm2"
       }
     },
     {
