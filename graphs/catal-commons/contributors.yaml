@@ -841,3 +841,11 @@ contributions:
   props: 666
   triples: 396
   completeness: 0.222
+- github: mutianyou2013
+  source: 10.1038-s41467-022-29926-w
+  added: '2026-12-15'
+  records: 278
+  links: 871
+  props: 3817
+  triples: 1387
+  completeness: 0.647
