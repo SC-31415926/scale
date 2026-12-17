@@ -33,7 +33,7 @@ VALUE_STATUS = ("present", "not_reported", "not_measured", "not_applicable", "be
 STATED = ("present", "below_detection_limit", "below_quantification_limit")      # an entry that states something
 # what tells two results of one record apart (the interval is the producer's timing, else the record's own)
 IDENTITY = ("variable", "target", "unresolved_target", "produced_by", "phase", "stream", "basis", "definition",
-            "normalized_by", "relative_to")
+            "normalized_by", "relative_to", "at")
 # the fields of an entry that name a record, which a query's field step follows (normalized_by names one as a record_ref)
 REF_FIELDS = ("target", "variable", "produced_by", "calibration", "ref_value", "normalized_by", "relative_to")
 
@@ -143,6 +143,34 @@ def name(path: str, x: dict) -> str:
 
 
 # ------------------------------------------------------------------------------------------ documents
+def check_at(at: list, where: str, rid: str, rep, c, variables: dict) -> None:
+    """A value's place on a series (``at``, 0.8.5 on): each independent variable once, a number or a range, and a unit of
+    a dimension of the variable's kind where it names a declared one. The type check reports fields and types."""
+    seen: set = set()
+    for i, x in enumerate(at):
+        if not isinstance(x, dict):
+            continue
+        w = f"{where}.at[{i}]"
+        var = x.get("variable")
+        if isinstance(var, str):
+            if var in seen:
+                rep.add("error", rid, f"{w}: {var} is named twice in at (a point names each independent variable once)")
+            seen.add(var)
+        has_range = "lower" in x or "upper" in x
+        if ("value" in x) == has_range:
+            rep.add("error", rid, f"{w}: a coordinate has value, or lower and upper, not both and not neither")
+        elif has_range and not ("lower" in x and "upper" in x):
+            rep.add("error", rid, f"{w}: lower and upper come together")
+        elif has_range and all(isinstance(x.get(k), (int, float)) for k in ("lower", "upper")) and x["lower"] > x["upper"]:
+            rep.add("error", rid, f"{w}: lower exceeds upper")
+        kind = variables.get(var) if isinstance(var, str) else None
+        if c is not None and kind in c.kinds and isinstance(x.get("unit"), str):
+            reading = c.read_unit(x["unit"])
+            if reading.vector is not None and reading.vector not in c.kinds[kind]["dimensions"]:
+                rep.add("error", rid, f"{w}: unit {x['unit']!r} is {c.dimension_name(reading.vector)}, not a dimension of "
+                                      f"{kind} ({', '.join(c.dimension_name(d) for d in c.kinds[kind]['dimensions'])})")
+
+
 def check_document(doc: dict, spec: dict, rep) -> None:
     """The result-entry diagnostics of a document (the module docstring); nothing for a schema without result_values."""
     fields = (spec.get("value") or {}).get("fields") or {}
@@ -173,6 +201,8 @@ def check_document(doc: dict, spec: dict, rep) -> None:
             if v.get("target") is not None and v.get("unresolved_target") is not None:
                 rep.add("error", rid, f"{where}: target and unresolved_target do not go together (a value refers to one "
                                       "record, or to what the source names without identifying it)")
+            if isinstance(v.get("at"), list):
+                check_at(v["at"], where, rid, rep, c, variables)
         for x, places in sorted(ids.items()):
             if len(places) > 1:
                 rep.add("error", rid, f"id {x!r} names {len(places)} values of the record ({', '.join(places)}): an id "
@@ -202,8 +232,9 @@ def check_document(doc: dict, spec: dict, rep) -> None:
         for keys in repeated(items):
             names = [f"{RESULTS}.{lst[k].get('id') or k}" for k in keys]
             rep.add("warning", rid, f"{', '.join(names)}: {len(keys)} results that nothing tells apart (one variable, "
-                                    "target, producer, phase, stream, basis, definition and normalization): an ambiguous "
-                                    "repetition, never averaged; name the assay each came from (produced_by), or record "
+                                    "target, producer, phase, stream, basis, definition, normalization and point): an "
+                                    "ambiguous repetition, never averaged; name the assay each came from (produced_by), "
+                                    "the point on a series each lies at (at), or record "
                                     "one value with its replicates and uncertainty")
     if c is None:
         return
@@ -218,6 +249,6 @@ def check_document(doc: dict, spec: dict, rep) -> None:
             for keys in repeated(list(entries(v))):
                 rep.add("warning", n["id"], f"{', '.join(f'{prop}.{k}' for k in keys)}: {len(keys)} entries for one "
                                             "product that nothing tells apart (variable, producer, phase, stream, "
-                                            "basis, definition, normalization): an ambiguous repetition, never "
+                                            "basis, definition, normalization, point): an ambiguous repetition, never "
                                             "averaged; a reflection or a peak each value is read from goes in its "
                                             "definition (\"(002) reflection\")")

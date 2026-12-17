@@ -305,7 +305,7 @@ evidence: true
   item names its Dataset and its `dataset_cell` (column and row key), and its quote is the cell's text
   ([data.md](data.md)).
 - **Repetition.** Two results of one record that nothing tells apart (one variable, target, producer, phase, stream,
-  basis, definition and normalization) are an ambiguous repetition: an ordinary answer returns both, each row flagged
+  basis, definition, normalization and point on a series, `at`) are an ambiguous repetition: an ordinary answer returns both, each row flagged
   (`ambiguous_repetition`), and a scientific comparison leaves them out (counted in `coverage.comparison.left_out`).
   They are never averaged. Results told apart by their assay, interval or phase are distinct rows.
 - **Scientific comparison.** A bound entry is read under its contract like any value (its property's, else its

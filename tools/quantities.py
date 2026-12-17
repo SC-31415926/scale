@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterator
 
 from . import results
+from .stoichiometry import ELEMENTS
 from .util import ScaleError
 
 BASES = ("L", "M", "T", "I", "Θ", "N")
@@ -49,7 +50,8 @@ NUMBERED = ("present", "below_detection_limit", "below_quantification_limit")   
 VALUE_STATUS = {"present", "not_reported", "not_measured", "not_applicable", "below_detection_limit",
                 "below_quantification_limit"}
 BLOCK_KEYS = {"maturity", "description", "basis", "dimensions", "units", "contexts", "kinds"}
-UNIT_KEYS = {"description", "prefixes", "prefixed", "unprefixed", "spellings", "stating"}
+UNIT_KEYS = {"description", "prefixes", "prefixed", "unprefixed", "spellings", "stating", "reading"}
+READINGS = {"element_qualified", "hyphen_products"}      # optional readings a unit vocabulary turns on (0.8.5 on)
 CONTEXT_KEYS = {"description", "read_from", "values", "unspecified", "refine", "open", "property", "unstated",
                 "without_property"}
 KIND_KEYS = {"description", "dimensions", "compare_by", "denominator", "share", "closure", "maturity", "shows"}
@@ -57,6 +59,8 @@ UNSTATED = ("warning",)     # what the validator does with a value that does not
 _EXP = re.compile(r"^(?P<base>.*?)(?:\^|\*\*)?(?P<exp>[-+]?\d+)$")
 _NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
 _FORMULA = re.compile(r"^(?:[A-Z][a-z]?\d*)+[+-]?$")          # a species after a counted entity (atom per atom Cu)
+_QUALIFIED = re.compile(r"^(?P<unit>[a-zμ]*[a-zμ](?:\^?\d)?)(?P<el>[A-Z][a-z]?)$")   # mgPt, m2Pt: a unit and its element
+
 _COUNTED = {"atom", "atoms", "molecule", "molecules", "site", "sites", "ion", "ions", "photon", "photons",
             "electron", "electrons"}
 
@@ -212,6 +216,10 @@ class Contracts:
             for t in texts or []:
                 self._spelling(str(t), self.dim(name, f"units.spellings.{name}"), {}, "units.spellings")
         self._stating = u.get("stating") or {}             # checked against the contexts below
+        reading = u.get("reading") or []
+        if not isinstance(reading, list) or set(reading) - READINGS:
+            raise ScaleError(f"quantities.units.reading: a list of {sorted(READINGS)}")
+        self.reading = set(reading)
 
     def _atom(self, sym: str, vec: tuple, prefixed: bool, ctx: dict, where: str) -> None:
         if sym in self.atoms:
@@ -350,6 +358,8 @@ class Contracts:
         if not isinstance(text, str) or not text.strip():
             return Reading(str(text), None, {}, ["(no unit)"])
         t = normalize_unit(text)
+        if "hyphen_products" in self.reading:
+            t = re.sub(r"(?<=[A-Za-zΩ])-(?=[A-Za-zΩμ])", " ", t)      # a hyphen between two symbols is a product: ohm-cm2
         stated: dict[str, str] = {}
         for c in contexts:
             pats = self._annotations.get(c)
@@ -796,22 +806,42 @@ class _Parser:
             return vec
         if _NUMBER.match(tok):
             return ()
-        hit = self.c.atom(tok)
+        prev = self.tokens[self.i - 2] if self.i >= 2 else None
+        if prev in _COUNTED and _FORMULA.match(tok):
+            return ()                              # atom per atom Cu: the species counted
+        if prev is not None and prev.endswith("%") and _FORMULA.match(tok):
+            self.unread.append(tok)                # wt% Pt: the species a share is of, not a unit (left unread)
+            return ()
+        hit = self.c.atom(tok) or self._qualified(tok)
         if hit is None:
             m = _EXP.match(tok)
             if m and m["base"]:
-                base = self.c.atom(m["base"])
+                base = self.c.atom(m["base"]) or self._qualified(m["base"])
                 if base is not None:
                     vec, ctx = base
                     self._ctx(ctx)
                     return _power(vec, int(m["exp"]))
-            if self.tokens[self.i - 2:self.i - 1] and self.tokens[self.i - 2] in _COUNTED and _FORMULA.match(tok):
-                return ()                          # atom per atom Cu: the species counted
             self.unread.append(tok)
             return ()
         vec, ctx = hit
         self._ctx(ctx)
         return vec
+
+    def _qualified(self, tok: str) -> tuple[tuple, dict] | None:
+        """A mass, an amount or an area joined to the element it counts (mgPt, gPt, m2Pt, cm2Pt, mmolIr): the unit, read
+        without the element, which the value's basis names. Nothing else is read this way."""
+        m = _QUALIFIED.match(tok) if "element_qualified" in self.c.reading else None
+        if not m or m["el"] not in ELEMENTS:
+            return None
+        u = m["unit"]
+        e = _EXP.match(u)
+        base, n = (e["base"], int(e["exp"])) if e and e["base"] else (u, 1)
+        hit = self.c.atom(base)
+        if hit is None or self.c.names.get(hit[0]) not in ("mass", "amount", "length"):
+            return None
+        if self.c.names.get(hit[0]) == "length" and n != 2:
+            return None                            # an area of the element (m2Pt), never a length
+        return _power(hit[0], n), hit[1]
 
     def _ctx(self, ctx: dict) -> None:
         for k, v in ctx.items():

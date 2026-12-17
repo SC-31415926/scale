@@ -58,7 +58,7 @@ AUDIENCE_KEYS = ("access", "project", "contributed_by", "embargo_until", "access
 # kernel structures (beyond the value object, evidence, record reference and stewardship) that a property may
 # name as its type: a top-level block with fields and required (the dataset ones, 0.8.4 on: a cell of a tabular Dataset,
 # a row key, a table's layout and one of its columns)
-STRUCTURES = ("status_check", "record_check", "dataset_cell", "dataset_key", "dataset_table", "dataset_column")
+STRUCTURES = ("status_check", "record_check", "dataset_cell", "dataset_key", "dataset_table", "dataset_column", "coordinate")
 
 
 def follows(doc: dict | None) -> set[str]:
