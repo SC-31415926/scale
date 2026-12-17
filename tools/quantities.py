@@ -51,7 +51,8 @@ VALUE_STATUS = {"present", "not_reported", "not_measured", "not_applicable", "be
                 "below_quantification_limit"}
 BLOCK_KEYS = {"maturity", "description", "basis", "dimensions", "units", "contexts", "kinds"}
 UNIT_KEYS = {"description", "prefixes", "prefixed", "unprefixed", "spellings", "stating", "reading"}
-READINGS = {"element_qualified", "hyphen_products"}      # optional readings a unit vocabulary turns on (0.8.5 on)
+READINGS = {"element_qualified", "hyphen_products", "degree_space"}   # optional readings a unit vocabulary
+# turns on (the first two from 0.8.5, degree_space from 0.8.6)
 CONTEXT_KEYS = {"description", "read_from", "values", "unspecified", "refine", "open", "property", "unstated",
                 "without_property"}
 KIND_KEYS = {"description", "dimensions", "compare_by", "denominator", "share", "closure", "maturity", "shows"}
@@ -360,6 +361,8 @@ class Contracts:
         t = normalize_unit(text)
         if "hyphen_products" in self.reading:
             t = re.sub(r"(?<=[A-Za-zΩ])-(?=[A-Za-zΩμ])", " ", t)      # a hyphen between two symbols is a product: ohm-cm2
+        if "degree_space" in self.reading:
+            t = re.sub(r"°\s+(?=[CF]\b)", "°", t)    # ° C is °C: never a degree times a coulomb (C is one from 0.8.6)
         stated: dict[str, str] = {}
         for c in contexts:
             pats = self._annotations.get(c)

@@ -322,3 +322,13 @@ fixtures:
     error: "not a dimension of area_specific_resistance"
     reason: An area-specific resistance is a resistance times the area it is counted over (Ω cm2); a value in mΩ leaves
       the area out, so it is a resistance of its own kind and never compared with the cell's HFR in mΩ cm2.
+  - file: charge-in-farad.json
+    base: domain/examples/scale-catal/mea-examples/fuel-cell-durability.json
+    error: "is capacitance_per_area (M-1 L-4 T4 I2), not a dimension of electric_charge"
+    reason: A hydrogen-underpotential-deposition charge is a charge per area (mC/cm2); a value in mF/cm2 is a
+      capacitance, which the farad (F in a compound unit, from 0.8.6) now reads, so the two are never compared.
+  - file: resistivity-as-area-resistance.json
+    base: domain/examples/scale-catal/mea-examples/fuel-cell-durability.json
+    error: "is area_resistance (M L4 T-3 I-2), not a dimension of electric_resistivity"
+    reason: A resistivity is a resistance times a length (ohm cm); a value in ohm cm2 is an area-specific resistance (a
+      resistance times the area it is counted over), a quantity of its own kind.

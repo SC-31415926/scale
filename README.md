@@ -173,7 +173,7 @@ The kernel and the catalysis domain share **one version number**, set in `domain
 they agree. Every schema change raises it: the second number for a breaking change, the third for an additive
 one. The old version is frozen in `graph/frozen/`, so a document stays readable under the version it names.
 
-The schema is at **0.8.5**; 0.1.0 (2026-10-08) was the first version of this repository's numbering. The schema was
+The schema is at **0.8.6**; 0.1.0 (2026-10-08) was the first version of this repository's numbering. The schema was
 named `scale-graph` until 0.1.0 and is `scale-catal` from 0.2.0 on (a breaking change: documents pin the name):
 
 <details>
@@ -205,7 +205,8 @@ named `scale-graph` until 0.1.0 and is `scale-catal` from 0.2.0 on (a breaking c
 | scale-catal 0.8.2 (frozen) | `bda8a94c9a16841beddf4f52a94c40bf4903d4f63593258089c3f3a3c4d6553b` |
 | scale-catal 0.8.3 (frozen) | `b6f276168d3346d4c9acf0da518a6c9e0fc0cb470c83c284aaf59824b29c2787` |
 | scale-catal 0.8.4 (frozen) | `7e479bc0027e13117e520695aa9cef4b5d141c8f6e3c4e8f787e4fd115dec026` |
-| scale-catal 0.8.5 | `1585de0bf90c1f8a87745ffa22e8ad5501395274a89f1742b15452568881fb8d` |
+| scale-catal 0.8.5 (frozen) | `1585de0bf90c1f8a87745ffa22e8ad5501395274a89f1742b15452568881fb8d` |
+| scale-catal 0.8.6 | `5fe7ad6a9e3c9b47a76da70a53b20420337e4e4ca07bea0b19676b983119c7dd` |
 
 </details>
 
