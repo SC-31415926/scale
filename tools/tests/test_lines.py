@@ -130,3 +130,15 @@ TABLE tab1:1..2 -> test/{{cu,cuzn}}.result_values | 1=var/conv; 2=var/k
     assert [v["value"] for v in cu] == [12.5, pytest.approx(4.1e-3)]          # the header's power of ten applied
     assert cu[0]["unit"] == "%" and cu[0]["variable"] == b.rid("var/conv") and "row 1: Cu" in cu[0]["definition"]
     assert [v["value"] for v in b.nodes[b.rid("test/cuzn")]["props"]["result_values"]][0] == 8.1
+
+
+def test_a_mark_for_no_unit_is_read_as_a_plain_number(folder):
+    sid = _sid(folder, "fixed-bed reactor")
+    b = Builder(folder, REPO)
+    problems = compile_lines(b, f"""test/t1 CatalyticTest @{sid} | name="test at 50 bar"
+.conditions.pressure_ratio = 50 ` @{sid}
+""", {})
+    assert not [p for p in problems if "unit" in p], problems
+    cond = b.nodes[b.rid("test/t1")]["props"]["conditions"]
+    got = cond["pressure_ratio"] if isinstance(cond, dict) else cond
+    assert "50" in json.dumps(got) and '"`"' not in json.dumps(got)

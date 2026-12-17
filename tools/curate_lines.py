@@ -64,13 +64,15 @@ SECTIONS = {
                  "preparations, step by step with amounts, temperatures, times and atmospheres as values",
     "characterization": "every characterization of a sample, with the instrument when named and the results it "
                         "reports (as result values with their Variables), and the catalyst states it determines",
-    "tests": "every catalytic test the source itself ran, of whatever kind (thermal, electrochemical, photochemical, "
-             "plasma), with its reactor or cell, feed, catalyst sample and all its stated conditions",
+    "tests": "every catalytic test the source itself ran (in a review: each cited study it reports results of), of "
+             "whatever kind (thermal, electrochemical, photochemical, plasma), with its reactor or cell, feed, catalyst "
+             "sample and all its stated conditions",
     "results": "the results of those tests (conversions, selectivities, yields, rates, efficiencies, stabilities) as "
                "result values with their Variables and targets, from the text, and from each table with cells as one "
                "TABLE line per block of rows that share their records (the code reads every cell; you name the "
-               "rows, the records and what each column measures, by the column's [number] in the header). A row "
-               "that reports another work (a reference in the row) is not this source's result: leave it out",
+               "rows, the records and what each column measures, by the column's [number] in the header). In a "
+               "research paper a row that reports another work (a reference in the row) is not this source's result: "
+               "leave it out; in a review it goes on that cited study's record",
     "computations": "every computation or model the source itself ran (DFT, molecular dynamics, microkinetic or "
                     "continuum models, techno-economic or life-cycle analyses), with its method and settings, and "
                     "its computed results (energies, barriers, rates, costs) as result values with their Variables",
@@ -79,8 +81,15 @@ SECTIONS = {
     "figures": "the values plotted in the figures read below from their drawings: each data series as ONE `SERIES` "
                "line on the record it belongs to (the caption and the legend say which series is which sample or "
                "condition), with the Variables they need; never write a figure's points one by one; a figure not "
-               "read is left out",
+               "read is left out; in a review a figure reproduced from a cited work goes on that work's record",
 }
+WHOSE = ("# Whose results\n\nA research paper's records are the tests, characterizations and computations it ran "
+         "itself; values of other works it only compares with (a sentence or a table row citing a reference) are "
+         "left out. A review (its results are mostly other works', cited by reference) is curated for what it "
+         "reports: each cited study whose results it gives (in a table row, a reproduced figure or a sentence) is a "
+         "record of its own, a test, characterization or computation named with \"(cited from ref. [N])\", holding "
+         "the values the review prints or plots for that study. A review is never left without results because "
+         "they are second-hand.")
 CARD_LABELS = ["ChemicalSpecies", "Material", "Catalyst", "CatalystSample", "Preparation", "ProcedureStep",
                "Characterization", "CatalystState", "Instrument", "CatalyticTest", "Reactor", "Feed", "Reaction",
                "ElectrochemicalCell", "Electrode", "Electrolyte", "Variable", "Analysis", "Computation", "Model",
@@ -416,7 +425,7 @@ class Run:
         self.work.mkdir(parents=True, exist_ok=True)
         self.system = ("You curate one scientific source into a knowledge graph by writing lines in the format "
                        "below. Write only lines, in one fenced block. Cite sentence ids from the source's text; never "
-                       "invent a number, and leave out what the source does not state.\n\n" + rules(self.repo)
+                       "invent a number, and leave out what the source does not state.\n\n" + WHOSE + "\n\n" + rules(self.repo)
                        + "\n\n# Schema\n\n" + schema_card(b.spec) + kinds_card(b.spec))
         self.figures = figurerows.read_figures(self.folder, workers) if figurerows_ok() else {}
         self.raster_jobs: list[dict] = []
@@ -654,7 +663,8 @@ class Run:
                             "A result goes on the test, characterization or computation that produced it, never on a "
                             "sample. Keep the sign the sentence prints; a value printed with ± is the value, never the ± alone. A "
                             "bound (<1 %, above 60 %) or a threshold named in discussion is not a measured value: "
-                            "skip it. Skip values of cited work, dates, reference "
+                            "skip it. Skip values of cited work (unless this source is a review: then a value it reports for a "
+                            "cited study is that study's, on its record), dates, reference "
                             "and equation numbers, figure axis text, numbers inside names, and sentences with no "
                             "such fact.")
         with ThreadPoolExecutor(self.workers) as pool:

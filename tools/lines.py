@@ -194,6 +194,8 @@ class Lines:
             return None
         sign, a, z, unit = m.groups()
         unit = unit.strip()
+        if unit in ("`", "-", "—", "''"):              # a mark for "no unit": a plain number
+            unit = "1"
         if not unit:
             self.problem(f"value {head!r} has no unit (write 1 for a number without one)")
             return None
