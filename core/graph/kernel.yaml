@@ -3029,6 +3029,14 @@ quantities:
     molar_mass: M N-1
     power_per_mass: L2 T-3
     power_per_volume: M L-1 T-3
+    velocity: L T-1
+    electric_charge: T I
+    charge_per_area: L-2 T I
+    charge_per_mass: M-1 T I
+    capacitance: M-1 L-2 T4 I2
+    capacitance_per_area: M-1 L-4 T4 I2
+    capacitance_per_mass: M-2 L-2 T4 I2
+    electric_resistivity: M L3 T-3 I-2
   units:
     description: |
       The symbols a unit is read from. A unit is read as the source prints it: SI prefixes before the prefixed
@@ -3039,8 +3047,10 @@ quantities:
       mass, an amount or an area joined to the element it counts (mgPt, m2/gPt, A/mgPt, mmolIr) is read as the unit
       without the element, which the value's basis names; a species after a share (wt% Pt) is not a unit. A hyphen
       between two symbols is a product (ohm-cm2); `reading` turns these two readings on (element_qualified,
-      hyphen_products), so that a document of an earlier version is read as it was.
-    reading: [element_qualified, hyphen_products]
+      hyphen_products), so that a document of an earlier version is read as it was. C and F in a compound unit are
+      the coulomb and the farad (mC/cm2, C/gPt, F/g, mF/cm2); C or F alone is still a temperature (as °C, degC),
+      and a degree sign parted from its letter (° C) is read as the temperature (degree_space).
+    reading: [element_qualified, hyphen_products, degree_space]
     prefixes: [p, 'n', μ, u, m, c, d, h, k, M, G]
     prefixed:
       m: length
@@ -3069,6 +3079,8 @@ quantities:
       ohm: electric_resistance
       Ohm: electric_resistance
       S: electric_conductance
+      C: electric_charge
+      F: capacitance
       rad: dimensionless
     unprefixed:
       °C: temperature
@@ -4249,6 +4261,66 @@ quantities:
       description: A pore diameter or width (the mean, the mode, or the peak of a pore-size distribution), by
         physisorption (BJH, NLDFT), mercury porosimetry or imaging, which the definition says.
       dimensions: [length]
+      maturity: provisional
+    time:
+      description: An elapsed time of an operation, a test or a treatment (operating hours, the length of a durability
+        or accelerated stress test, a holding time, h, s), its definition saying of what; a time constant or a
+        residence time is its own kind.
+      dimensions: [time]
+      maturity: provisional
+    length:
+      description: A geometric dimension of a part (a flow channel's width or depth, a rib's width, a plate's or a
+        gasket's thickness, a crack's width), its definition saying of what, when no narrower kind applies (a film's
+        thickness, a pore's or a particle's size, a wire's diameter have their own).
+      dimensions: [length]
+      maturity: provisional
+    mass:
+      description: A mass of a specimen, a component or a deposit (mg, g), its definition saying of what; a loading per
+        area is a loading.
+      dimensions: [mass]
+      maturity: provisional
+    volume:
+      description: A volume of a liquid, a specimen or a part (mL, cm3), its definition saying of what; a pore volume
+        per mass is a specific_pore_volume.
+      dimensions: [volume]
+      maturity: provisional
+    count:
+      description: A number of things or events (potential cycles, load cycles, cycles to failure, particles counted,
+        printed layers), dimensionless, its definition saying what is counted; a number of cells of a stack is the
+        cell's cell_count.
+      dimensions: [dimensionless]
+      maturity: provisional
+    frequency:
+      description: The frequency of a signal or a perturbation (an impedance spectrum's frequency, an AC amplitude's,
+        a load cycle's, Hz), its definition saying of what; a stirrer's speed is a rotational_frequency.
+      dimensions: [frequency]
+      maturity: provisional
+    velocity:
+      description: A speed of a flow (a gas's velocity in a channel, an inlet velocity, m/s), its definition saying of
+        what and where.
+      dimensions: [velocity]
+      maturity: provisional
+    diffraction_angle:
+      description: The position of a diffraction peak as its scattering angle (2θ, °), its reflection, phase and
+        radiation in the definition; the spacing it gives is an interplanar_spacing.
+      dimensions: [dimensionless]
+      maturity: provisional
+    electric_charge:
+      description: An electric charge passed or held (C), per area (mC/cm2, µC/cm2) or per mass (C/g, C/gPt), kept
+        apart by the unit, as a hydrogen-underpotential-deposition or CO-stripping charge, a voltammetric charge or a
+        stored charge; its definition says which charge and the area or the mass it is divided by.
+      dimensions: [electric_charge, charge_per_area, charge_per_mass]
+      maturity: provisional
+    capacitance:
+      description: A capacitance (F), per area (mF/cm2) or per mass (F/g), kept apart by the unit, as a double-layer
+        capacitance from cyclic voltammetry or impedance; its definition says how it was found.
+      dimensions: [capacitance, capacitance_per_area, capacitance_per_mass]
+      maturity: provisional
+    electric_resistivity:
+      description: The resistivity of a layer or a material (ohm cm, ohm m), protonic or electronic as the definition
+        says (a catalyst layer's proton resistivity, a plate's through-plane resistivity); a resistance times an area is
+        an area_specific_resistance.
+      dimensions: [electric_resistivity]
       maturity: provisional
     contact_angle:
       description: The contact angle of a liquid (water, unless the definition says otherwise) on a surface (°),

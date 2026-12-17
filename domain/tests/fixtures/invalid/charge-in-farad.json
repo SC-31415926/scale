@@ -1,0 +1,1003 @@
+{
+  "nodes": [
+    {
+      "id": "ex:fcd/source/ast",
+      "label": "Source",
+      "props": {
+        "name": "Invented paper: Pt/C cathode degradation under potential cycling in a PEM fuel cell",
+        "kind": "article",
+        "origin": "synthetic",
+        "title": "Pt/C cathode degradation under potential cycling in a PEM fuel cell (invented)",
+        "year": 2026
+      }
+    },
+    {
+      "id": "ex:fcd/species/h2",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "hydrogen",
+        "elemental_composition": {
+          "H": 2
+        },
+        "formula": "H2",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/species/o2",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "oxygen",
+        "elemental_composition": {
+          "O": 2
+        },
+        "formula": "O2",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/species/water",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "water",
+        "elemental_composition": {
+          "H": 2,
+          "O": 1
+        },
+        "formula": "H2O",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/material/pt",
+      "label": "Material",
+      "props": {
+        "name": "platinum",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "formula": "Pt",
+        "material_family": "metal",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/material/carbon",
+      "label": "Material",
+      "props": {
+        "name": "carbon black",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "material_family": "carbon",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/catalyst/pt-c",
+      "label": "Catalyst",
+      "props": {
+        "name": "Pt/C, 46 wt%",
+        "catalyst_family": "metal",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "nominal_formula": "Pt",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/sample/pt-c",
+      "label": "CatalystSample",
+      "props": {
+        "name": "Pt/C, commercial batch",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, Synthesis",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "origin": "synthetic",
+        "preparation_status": "prepared",
+        "sample_kind": "powder"
+      }
+    },
+    {
+      "id": "ex:fcd/electrode/cathode",
+      "label": "Electrode",
+      "props": {
+        "name": "Pt/C cathode",
+        "catalyst_loading": {
+          "status": "present",
+          "basis": "Pt",
+          "unit": "mgPt/cm2",
+          "value": 0.25
+        },
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "geometric_area": {
+          "status": "present",
+          "unit": "cm2",
+          "value": 25.0
+        },
+        "origin": "synthetic",
+        "sample_kind": "electrode"
+      }
+    },
+    {
+      "id": "ex:fcd/electrode/anode",
+      "label": "Electrode",
+      "props": {
+        "name": "Pt/C anode",
+        "catalyst_loading": {
+          "status": "present",
+          "basis": "Pt",
+          "unit": "mgPt/cm2",
+          "value": 0.1
+        },
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "origin": "synthetic",
+        "sample_kind": "electrode"
+      }
+    },
+    {
+      "id": "ex:fcd/material/nafion",
+      "label": "Material",
+      "props": {
+        "name": "Nafion",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "material_family": "organic",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/electrolyte/membrane",
+      "label": "Electrolyte",
+      "props": {
+        "name": "Nafion 212 membrane",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/instrument/cell",
+      "label": "ElectrochemicalCell",
+      "props": {
+        "name": "25 cm2 single cell, triple serpentine",
+        "active_area": {
+          "status": "present",
+          "unit": "cm2",
+          "value": 25.0
+        },
+        "cell_count": 1,
+        "cell_kind": "membrane_electrode_assembly",
+        "clamping_pressure": {
+          "status": "present",
+          "unit": "MPa",
+          "value": 1.0
+        },
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "instrument_kind": "electrochemical_cell",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/reaction/h2-o2",
+      "label": "Reaction",
+      "props": {
+        "name": "H2 + 0.5 O2 -> H2O",
+        "balance_status": "balanced",
+        "direction": "forward",
+        "equation": "H2 + 0.5 O2 -> H2O",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/t",
+      "label": "Variable",
+      "props": {
+        "name": "operating time",
+        "definition": "time under the stress test, from its start",
+        "origin": "synthetic",
+        "quantity_kind": "time",
+        "scale": "quantitative",
+        "unit": "h"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/n",
+      "label": "Variable",
+      "props": {
+        "name": "potential cycles",
+        "definition": "square-wave cycles between 0.6 and 0.95 V completed",
+        "origin": "synthetic",
+        "quantity_kind": "count",
+        "scale": "quantitative",
+        "unit": "cycles"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/vel",
+      "label": "Variable",
+      "props": {
+        "name": "cathode channel gas velocity",
+        "definition": "mean air velocity at the channel inlet",
+        "origin": "synthetic",
+        "quantity_kind": "velocity",
+        "scale": "quantitative",
+        "unit": "m/s"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/w",
+      "label": "Variable",
+      "props": {
+        "name": "channel width",
+        "definition": "width of a cathode flow channel",
+        "origin": "synthetic",
+        "quantity_kind": "length",
+        "scale": "quantitative",
+        "unit": "mm"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/rho",
+      "label": "Variable",
+      "props": {
+        "name": "cathode proton resistivity",
+        "definition": "proton resistivity of the cathode catalyst layer, from H2/N2 impedance (transmission line)",
+        "origin": "synthetic",
+        "quantity_kind": "electric_resistivity",
+        "scale": "quantitative",
+        "unit": "ohm cm"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/f",
+      "label": "Variable",
+      "props": {
+        "name": "frequency",
+        "definition": "frequency of the impedance spectrum",
+        "origin": "synthetic",
+        "quantity_kind": "frequency",
+        "scale": "quantitative",
+        "unit": "Hz"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/q-hupd",
+      "label": "Variable",
+      "props": {
+        "name": "Hupd charge",
+        "definition": "hydrogen-underpotential-deposition charge of the cathode per geometric area",
+        "origin": "synthetic",
+        "quantity_kind": "electric_charge",
+        "scale": "quantitative",
+        "unit": "mC/cm2"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/q-hupd-mass",
+      "label": "Variable",
+      "props": {
+        "name": "Hupd charge per Pt mass",
+        "definition": "hydrogen-underpotential-deposition charge of the cathode per Pt mass",
+        "origin": "synthetic",
+        "quantity_kind": "electric_charge",
+        "scale": "quantitative",
+        "unit": "C/gPt"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/cdl",
+      "label": "Variable",
+      "props": {
+        "name": "double-layer capacitance",
+        "definition": "double-layer capacitance of the cathode from the CV in H2/N2 at 0.4 V",
+        "origin": "synthetic",
+        "quantity_kind": "capacitance",
+        "scale": "quantitative",
+        "unit": "mF/cm2"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/two-theta",
+      "label": "Variable",
+      "props": {
+        "name": "Pt(111) peak position",
+        "definition": "2θ of the Pt(111) reflection, Cu Kα",
+        "origin": "synthetic",
+        "quantity_kind": "diffraction_angle",
+        "scale": "quantitative",
+        "unit": "°"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/m",
+      "label": "Variable",
+      "props": {
+        "name": "specimen mass",
+        "definition": "mass of the powder specimen",
+        "origin": "synthetic",
+        "quantity_kind": "mass",
+        "scale": "quantitative",
+        "unit": "mg"
+      }
+    },
+    {
+      "id": "ex:fcd/variable/vol",
+      "label": "Variable",
+      "props": {
+        "name": "ink volume",
+        "definition": "volume of the catalyst ink sprayed",
+        "origin": "synthetic",
+        "quantity_kind": "volume",
+        "scale": "quantitative",
+        "unit": "mL"
+      }
+    },
+    {
+      "id": "ex:fcd/test/ast",
+      "label": "CatalyticTest",
+      "props": {
+        "name": "Potential-cycling AST in H2/N2 with H2/air diagnostics",
+        "cell_operation": "galvanic",
+        "control_mode": "potentiostatic",
+        "driving_forces": [
+          "electro"
+        ],
+        "evidence": [
+          {
+            "id": "fig",
+            "kind": "figure",
+            "locator": "Figure 4",
+            "source": "ex:fcd/source/ast"
+          },
+          {
+            "id": "tab",
+            "kind": "table",
+            "locator": "Table 1",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "experiment_kind": "physical",
+        "origin": "synthetic",
+        "reactant_utilization": [
+          {
+            "status": "present",
+            "stream": "anode",
+            "target": "ex:fcd/species/h2",
+            "unit": "%",
+            "value": 70
+          },
+          {
+            "status": "present",
+            "stream": "cathode",
+            "target": "ex:fcd/species/o2",
+            "unit": "%",
+            "value": 40
+          }
+        ],
+        "relative_humidity": [
+          {
+            "status": "present",
+            "stream": "anode inlet",
+            "unit": "%",
+            "value": 100
+          },
+          {
+            "status": "present",
+            "stream": "cathode inlet",
+            "unit": "%",
+            "value": 100
+          }
+        ],
+        "result_values": [
+          {
+            "id": "cycles",
+            "status": "present",
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "cycles",
+            "value": 30000,
+            "variable": "ex:fcd/variable/n"
+          },
+          {
+            "id": "duration",
+            "status": "present",
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "h",
+            "value": 83,
+            "variable": "ex:fcd/variable/t"
+          },
+          {
+            "id": "velocity",
+            "status": "present",
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "m/s",
+            "value": 4.2,
+            "variable": "ex:fcd/variable/vel"
+          },
+          {
+            "id": "channel_width",
+            "status": "present",
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "mm",
+            "value": 0.8,
+            "variable": "ex:fcd/variable/w"
+          },
+          {
+            "id": "rho_start",
+            "status": "present",
+            "at": [
+              {
+                "unit": "cycles",
+                "value": 0,
+                "variable": "ex:fcd/variable/n"
+              }
+            ],
+            "evidence_ids": [
+              "fig"
+            ],
+            "unit": "ohm cm",
+            "value": 95,
+            "variable": "ex:fcd/variable/rho"
+          },
+          {
+            "id": "rho_end",
+            "status": "present",
+            "at": [
+              {
+                "unit": "cycles",
+                "value": 30000,
+                "variable": "ex:fcd/variable/n"
+              }
+            ],
+            "evidence_ids": [
+              "fig"
+            ],
+            "unit": "ohm cm",
+            "value": 140,
+            "variable": "ex:fcd/variable/rho"
+          },
+          {
+            "id": "q_start",
+            "status": "present",
+            "at": [
+              {
+                "unit": "cycles",
+                "value": 0,
+                "variable": "ex:fcd/variable/n"
+              }
+            ],
+            "evidence_ids": [
+              "fig"
+            ],
+            "unit": "mF/cm2",
+            "value": 18,
+            "variable": "ex:fcd/variable/q-hupd"
+          },
+          {
+            "id": "q_end",
+            "status": "present",
+            "at": [
+              {
+                "unit": "cycles",
+                "value": 30000,
+                "variable": "ex:fcd/variable/n"
+              }
+            ],
+            "evidence_ids": [
+              "fig"
+            ],
+            "unit": "mC/cm2",
+            "value": 10,
+            "variable": "ex:fcd/variable/q-hupd"
+          },
+          {
+            "id": "qm_start",
+            "status": "present",
+            "at": [
+              {
+                "unit": "cycles",
+                "value": 0,
+                "variable": "ex:fcd/variable/n"
+              }
+            ],
+            "basis": "Pt mass of the cathode",
+            "evidence_ids": [
+              "fig"
+            ],
+            "unit": "C/gPt",
+            "value": 72,
+            "variable": "ex:fcd/variable/q-hupd-mass"
+          },
+          {
+            "id": "cdl_start",
+            "status": "present",
+            "at": [
+              {
+                "unit": "cycles",
+                "value": 0,
+                "variable": "ex:fcd/variable/n"
+              }
+            ],
+            "evidence_ids": [
+              "fig"
+            ],
+            "unit": "mF/cm2",
+            "value": 12,
+            "variable": "ex:fcd/variable/cdl"
+          },
+          {
+            "id": "f_hfr",
+            "status": "present",
+            "definition": "frequency the high-frequency resistance is read at",
+            "evidence_ids": [
+              "fig"
+            ],
+            "unit": "Hz",
+            "value": 1000,
+            "variable": "ex:fcd/variable/f"
+          }
+        ],
+        "temperature": {
+          "status": "present",
+          "unit": "K",
+          "value": 353
+        },
+        "test_kind": "stability"
+      }
+    },
+    {
+      "id": "ex:fcd/characterization/pt-c-xrd",
+      "label": "Characterization",
+      "props": {
+        "name": "XRD of the Pt/C powder",
+        "evidence": [
+          {
+            "id": "xrd",
+            "kind": "figure",
+            "locator": "Figure 2",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "experiment_kind": "physical",
+        "origin": "synthetic",
+        "result_values": [
+          {
+            "id": "pt111",
+            "status": "present",
+            "evidence_ids": [
+              "xrd"
+            ],
+            "unit": "°",
+            "value": 39.8,
+            "variable": "ex:fcd/variable/two-theta"
+          },
+          {
+            "id": "specimen_mass",
+            "status": "present",
+            "evidence_ids": [
+              "xrd"
+            ],
+            "unit": "mg",
+            "value": 50,
+            "variable": "ex:fcd/variable/m"
+          },
+          {
+            "id": "ink_volume",
+            "status": "present",
+            "evidence_ids": [
+              "xrd"
+            ],
+            "unit": "mL",
+            "value": 2.0,
+            "variable": "ex:fcd/variable/vol"
+          }
+        ],
+        "technique": "X-ray diffraction"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "ex:fcd/link/1",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "fraction": {
+          "status": "present",
+          "basis": "mass of the catalyst",
+          "unit": "wt%",
+          "value": 46
+        },
+        "origin": "synthetic",
+        "role": "active_phase"
+      },
+      "source": "ex:fcd/catalyst/pt-c",
+      "target": "ex:fcd/material/pt"
+    },
+    {
+      "id": "ex:fcd/link/2",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "support"
+      },
+      "source": "ex:fcd/catalyst/pt-c",
+      "target": "ex:fcd/material/carbon"
+    },
+    {
+      "id": "ex:fcd/link/3",
+      "type": "HAS_FORMULATION",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/sample/pt-c",
+      "target": "ex:fcd/catalyst/pt-c"
+    },
+    {
+      "id": "ex:fcd/link/4",
+      "type": "HAS_PART",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "catalyst layer"
+      },
+      "source": "ex:fcd/electrode/cathode",
+      "target": "ex:fcd/sample/pt-c"
+    },
+    {
+      "id": "ex:fcd/link/5",
+      "type": "HAS_PART",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "catalyst layer"
+      },
+      "source": "ex:fcd/electrode/anode",
+      "target": "ex:fcd/sample/pt-c"
+    },
+    {
+      "id": "ex:fcd/link/6",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, MEA and cell",
+            "source": "ex:fcd/source/ast"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "other",
+        "role_detail": "proton-conducting membrane"
+      },
+      "source": "ex:fcd/electrolyte/membrane",
+      "target": "ex:fcd/material/nafion"
+    },
+    {
+      "id": "ex:fcd/link/7",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 1,
+        "origin": "synthetic",
+        "role": "reactant"
+      },
+      "source": "ex:fcd/reaction/h2-o2",
+      "target": "ex:fcd/species/h2"
+    },
+    {
+      "id": "ex:fcd/link/8",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 0.5,
+        "origin": "synthetic",
+        "role": "reactant"
+      },
+      "source": "ex:fcd/reaction/h2-o2",
+      "target": "ex:fcd/species/o2"
+    },
+    {
+      "id": "ex:fcd/link/9",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 1,
+        "origin": "synthetic",
+        "role": "product"
+      },
+      "source": "ex:fcd/reaction/h2-o2",
+      "target": "ex:fcd/species/water"
+    },
+    {
+      "id": "ex:fcd/link/10",
+      "type": "USES_CATALYST",
+      "props": {
+        "origin": "synthetic",
+        "state": "as_prepared"
+      },
+      "source": "ex:fcd/test/ast",
+      "target": "ex:fcd/sample/pt-c"
+    },
+    {
+      "id": "ex:fcd/link/11",
+      "type": "USES_ELECTRODE",
+      "props": {
+        "origin": "synthetic",
+        "role": "anode"
+      },
+      "source": "ex:fcd/test/ast",
+      "target": "ex:fcd/electrode/anode"
+    },
+    {
+      "id": "ex:fcd/link/12",
+      "type": "USES_ELECTRODE",
+      "props": {
+        "origin": "synthetic",
+        "role": "cathode"
+      },
+      "source": "ex:fcd/test/ast",
+      "target": "ex:fcd/electrode/cathode"
+    },
+    {
+      "id": "ex:fcd/link/13",
+      "type": "IN_ELECTROLYTE",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/test/ast",
+      "target": "ex:fcd/electrolyte/membrane"
+    },
+    {
+      "id": "ex:fcd/link/14",
+      "type": "IN_CELL",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/test/ast",
+      "target": "ex:fcd/instrument/cell"
+    },
+    {
+      "id": "ex:fcd/link/15",
+      "type": "OF_REACTION",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/test/ast",
+      "target": "ex:fcd/reaction/h2-o2"
+    },
+    {
+      "id": "ex:fcd/link/16",
+      "type": "CHARACTERIZES",
+      "props": {
+        "origin": "synthetic",
+        "state": "as_prepared"
+      },
+      "source": "ex:fcd/characterization/pt-c-xrd",
+      "target": "ex:fcd/sample/pt-c"
+    },
+    {
+      "id": "ex:fcd/catalyst/pt-c/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/catalyst/pt-c",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/characterization/pt-c-xrd/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Figure 2"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/characterization/pt-c-xrd",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/electrode/anode/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/electrode/anode",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/electrode/cathode/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/electrode/cathode",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/electrolyte/membrane/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/electrolyte/membrane",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/instrument/cell/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/instrument/cell",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/material/carbon/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/material/carbon",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/material/nafion/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/material/nafion",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/material/pt/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, MEA and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/material/pt",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/sample/pt-c/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, Synthesis"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/sample/pt-c",
+      "target": "ex:fcd/source/ast"
+    },
+    {
+      "id": "ex:fcd/test/ast/reported-in/ast",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Figure 4",
+          "Table 1"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:fcd/test/ast",
+      "target": "ex:fcd/source/ast"
+    }
+  ],
+  "directed": true,
+  "graph": {
+    "data_status": "synthetic_example",
+    "follows_domains": [
+      "catalysis"
+    ],
+    "graph_id": "ex:fcd/graph",
+    "schema": "scale-catal",
+    "schema_version": "0.8.6",
+    "stewardship": {
+      "access": "public"
+    },
+    "title": "A PEM fuel cell through a potential-cycling stress test: durability quantities (synthetic)"
+  },
+  "multigraph": true
+}

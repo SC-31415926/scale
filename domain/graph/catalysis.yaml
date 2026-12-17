@@ -1963,6 +1963,12 @@ nodes:
         type: integer
         maturity: provisional
         description: The number of cells of a stack (1 for a single cell).
+      clamping_pressure:
+        type: value
+        quantity: pressure
+        maturity: provisional
+        description: The pressure the cell's hardware applies to its membrane electrode assembly (a contact or clamping
+          pressure, MPa); a bolt torque is a setting (settings), with the bolts it is applied to.
     description: 'The cell an electrochemical experiment runs in: its kind, separator, number of compartments, active
       area and, for a stack, number of cells. A flow-field design is a setting (settings) until it recurs.'
   LightSource:
@@ -3437,6 +3443,15 @@ adds_properties:
         type: value
       description: The outlet (back) pressure of each side of the cell, one value per stream (anode, cathode), absolute
         or gauge as stated.
+    reactant_utilization:
+      type: list
+      quantity: fraction
+      maturity: provisional
+      items:
+        type: value
+      description: The share of each reactant fed that the current consumes (H2 70 %, air 40 %), one value per reactant
+        (its target, the stream saying which electrode), as the source states it; the inverse of a stoichiometric_ratio,
+        which is never computed from it.
     light_absorber:
       type: enum
       values:
