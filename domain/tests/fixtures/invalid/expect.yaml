@@ -332,3 +332,13 @@ fixtures:
     error: "is area_resistance (M L4 T-3 I-2), not a dimension of electric_resistivity"
     reason: A resistivity is a resistance times a length (ohm cm); a value in ohm cm2 is an area-specific resistance (a
       resistance times the area it is counted over), a quantity of its own kind.
+  - file: volumetric-current-per-area.json
+    base: domain/examples/scale-catal/mea-examples/membrane-ionomer.json
+    error: "is current_density (L-2 I), not a dimension of volumetric_current_density"
+    reason: A volumetric current density is a current over the volume of an electrode or a catalyst layer (A/cm3); a
+      value in A/cm2 is a current per area, a current_density, and never compared with it.
+  - file: density-per-area.json
+    base: domain/examples/scale-catal/mea-examples/membrane-ionomer.json
+    error: "is mass_per_area (M L-2), not a dimension of density"
+    reason: A density is a mass per volume (g/cm3); a value in g/cm2 is a mass per area (a basis weight or a loading),
+      a quantity of its own kind.

@@ -1,0 +1,953 @@
+{
+  "nodes": [
+    {
+      "id": "ex:mi/source/ocv",
+      "label": "Source",
+      "props": {
+        "name": "Invented paper: Membrane chemical degradation under open-circuit voltage in a PEM fuel cell",
+        "kind": "article",
+        "origin": "synthetic",
+        "title": "Membrane chemical degradation under open-circuit voltage in a PEM fuel cell (invented)",
+        "year": 2026
+      }
+    },
+    {
+      "id": "ex:mi/species/h2",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "hydrogen",
+        "elemental_composition": {
+          "H": 2
+        },
+        "formula": "H2",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/species/o2",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "oxygen",
+        "elemental_composition": {
+          "O": 2
+        },
+        "formula": "O2",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/species/water",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "water",
+        "elemental_composition": {
+          "H": 2,
+          "O": 1
+        },
+        "formula": "H2O",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/species/fluoride",
+      "label": "ChemicalSpecies",
+      "props": {
+        "name": "fluoride",
+        "charge": -1,
+        "elemental_composition": {
+          "F": 1
+        },
+        "formula": "F-",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/material/pt",
+      "label": "Material",
+      "props": {
+        "name": "platinum",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "formula": "Pt",
+        "material_family": "metal",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/material/carbon",
+      "label": "Material",
+      "props": {
+        "name": "carbon black",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "material_family": "carbon",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/material/nafion",
+      "label": "Material",
+      "props": {
+        "name": "Nafion",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "material_family": "organic",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/catalyst/pt-c",
+      "label": "Catalyst",
+      "props": {
+        "name": "Pt/C, 40 wt%",
+        "catalyst_family": "metal",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "nominal_formula": "Pt",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/sample/pt-c",
+      "label": "CatalystSample",
+      "props": {
+        "name": "Pt/C, commercial batch",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, Synthesis",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "origin": "synthetic",
+        "preparation_status": "prepared",
+        "sample_kind": "powder"
+      }
+    },
+    {
+      "id": "ex:mi/electrode/cathode",
+      "label": "Electrode",
+      "props": {
+        "name": "Pt/C cathode",
+        "catalyst_loading": {
+          "status": "present",
+          "basis": "Pt",
+          "unit": "mgPt/cm2",
+          "value": 0.2
+        },
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "geometric_area": {
+          "status": "present",
+          "unit": "cm2",
+          "value": 25.0
+        },
+        "origin": "synthetic",
+        "sample_kind": "electrode"
+      }
+    },
+    {
+      "id": "ex:mi/electrode/anode",
+      "label": "Electrode",
+      "props": {
+        "name": "Pt/C anode",
+        "catalyst_loading": {
+          "status": "present",
+          "basis": "Pt",
+          "unit": "mgPt/cm2",
+          "value": 0.1
+        },
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "origin": "synthetic",
+        "sample_kind": "electrode"
+      }
+    },
+    {
+      "id": "ex:mi/electrolyte/membrane",
+      "label": "Electrolyte",
+      "props": {
+        "name": "Nafion 211 membrane",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/sample/membrane",
+      "label": "Sample",
+      "props": {
+        "name": "Nafion 211 membrane, as received",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, Synthesis",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "origin": "synthetic",
+        "preparation_status": "prepared",
+        "sample_kind": "other"
+      }
+    },
+    {
+      "id": "ex:mi/instrument/cell",
+      "label": "ElectrochemicalCell",
+      "props": {
+        "name": "25 cm2 single cell",
+        "active_area": {
+          "status": "present",
+          "unit": "cm2",
+          "value": 25.0
+        },
+        "cell_count": 1,
+        "cell_kind": "membrane_electrode_assembly",
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "instrument_kind": "electrochemical_cell",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/reaction/h2-o2",
+      "label": "Reaction",
+      "props": {
+        "name": "H2 + 0.5 O2 -> H2O",
+        "balance_status": "balanced",
+        "direction": "forward",
+        "equation": "H2 + 0.5 O2 -> H2O",
+        "origin": "synthetic"
+      }
+    },
+    {
+      "id": "ex:mi/variable/lambda",
+      "label": "Variable",
+      "props": {
+        "name": "hydration number",
+        "definition": "water molecules per sulfonic acid group of the membrane, equilibrated in liquid water",
+        "origin": "synthetic",
+        "quantity_kind": "hydration_number",
+        "scale": "quantitative",
+        "unit": "1"
+      }
+    },
+    {
+      "id": "ex:mi/variable/rho",
+      "label": "Variable",
+      "props": {
+        "name": "membrane density",
+        "definition": "dry density of the membrane, by pycnometry",
+        "origin": "synthetic",
+        "quantity_kind": "density",
+        "scale": "quantitative",
+        "unit": "g/cm3"
+      }
+    },
+    {
+      "id": "ex:mi/variable/q",
+      "label": "Variable",
+      "props": {
+        "name": "ionomer peak position",
+        "definition": "magnitude of the scattering vector at the ionomer peak of the hydrated membrane (SAXS)",
+        "origin": "synthetic",
+        "quantity_kind": "scattering_vector",
+        "scale": "quantitative",
+        "unit": "nm-1"
+      }
+    },
+    {
+      "id": "ex:mi/variable/cn",
+      "label": "Variable",
+      "props": {
+        "name": "Pt-Pt coordination number",
+        "definition": "Pt-Pt first shell, EXAFS fit",
+        "origin": "synthetic",
+        "quantity_kind": "coordination_number",
+        "scale": "quantitative",
+        "unit": "1"
+      }
+    },
+    {
+      "id": "ex:mi/variable/r",
+      "label": "Variable",
+      "props": {
+        "name": "Pt-Pt bond length",
+        "definition": "Pt-Pt first shell distance, EXAFS fit",
+        "origin": "synthetic",
+        "quantity_kind": "bond_length",
+        "scale": "quantitative",
+        "unit": "Å"
+      }
+    },
+    {
+      "id": "ex:mi/variable/ecsa",
+      "label": "Variable",
+      "props": {
+        "name": "electrochemically active area",
+        "definition": "Pt area of the cathode from the Hupd charge, 210 µC per cm2 of Pt",
+        "origin": "synthetic",
+        "quantity_kind": "area",
+        "scale": "quantitative",
+        "unit": "cm2"
+      }
+    },
+    {
+      "id": "ex:mi/variable/nu",
+      "label": "Variable",
+      "props": {
+        "name": "scan rate",
+        "definition": "potential sweep rate of the cyclic voltammetry",
+        "origin": "synthetic",
+        "quantity_kind": "scan_rate",
+        "scale": "quantitative",
+        "unit": "mV/s"
+      }
+    },
+    {
+      "id": "ex:mi/variable/fer",
+      "label": "Variable",
+      "props": {
+        "name": "fluoride emission rate",
+        "definition": "fluoride released into the effluent water of both sides per active area and hour (ion chromatography)",
+        "origin": "synthetic",
+        "quantity_kind": "production_rate",
+        "scale": "quantitative",
+        "unit": "µg/(cm2 h)"
+      }
+    },
+    {
+      "id": "ex:mi/variable/jv",
+      "label": "Variable",
+      "props": {
+        "name": "volumetric current density",
+        "definition": "cell current at 0.9 V iR-free over the cathode catalyst layer's volume",
+        "origin": "synthetic",
+        "quantity_kind": "volumetric_current_density",
+        "scale": "quantitative",
+        "unit": "A/cm3"
+      }
+    },
+    {
+      "id": "ex:mi/variable/u-ir-free",
+      "label": "Variable",
+      "props": {
+        "name": "iR-free cell voltage",
+        "definition": "cell voltage corrected for the HFR",
+        "origin": "synthetic",
+        "quantity_kind": "electric_potential",
+        "scale": "quantitative",
+        "unit": "V"
+      }
+    },
+    {
+      "id": "ex:mi/test/ocv",
+      "label": "CatalyticTest",
+      "props": {
+        "name": "Open-circuit hold in H2/air at 90 °C and 30 % RH",
+        "cell_operation": "galvanic",
+        "control_mode": "other",
+        "driving_forces": [
+          "electro"
+        ],
+        "evidence": [
+          {
+            "id": "fig",
+            "kind": "figure",
+            "locator": "Figure 5",
+            "source": "ex:mi/source/ocv"
+          },
+          {
+            "id": "tab",
+            "kind": "table",
+            "locator": "Table 2",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "experiment_kind": "physical",
+        "origin": "synthetic",
+        "relative_humidity": [
+          {
+            "status": "present",
+            "stream": "anode inlet",
+            "unit": "%",
+            "value": 30
+          },
+          {
+            "status": "present",
+            "stream": "cathode inlet",
+            "unit": "%",
+            "value": 30
+          }
+        ],
+        "result_values": [
+          {
+            "id": "fer",
+            "status": "present",
+            "evidence_ids": [
+              "fig"
+            ],
+            "target": "ex:mi/species/fluoride",
+            "unit": "µg/(cm2 h)",
+            "value": 0.85,
+            "variable": "ex:mi/variable/fer"
+          },
+          {
+            "id": "ecsa",
+            "status": "present",
+            "at": [
+              {
+                "unit": "mV/s",
+                "value": 50,
+                "variable": "ex:mi/variable/nu"
+              }
+            ],
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "cm2",
+            "value": 120,
+            "variable": "ex:mi/variable/ecsa"
+          },
+          {
+            "id": "jv",
+            "status": "present",
+            "at": [
+              {
+                "unit": "V",
+                "value": 0.9,
+                "variable": "ex:mi/variable/u-ir-free"
+              }
+            ],
+            "evidence_ids": [
+              "tab"
+            ],
+            "unit": "A/cm3",
+            "value": 14,
+            "variable": "ex:mi/variable/jv"
+          }
+        ],
+        "temperature": {
+          "status": "present",
+          "unit": "K",
+          "value": 363
+        },
+        "test_kind": "stability"
+      }
+    },
+    {
+      "id": "ex:mi/characterization/membrane-props",
+      "label": "Characterization",
+      "props": {
+        "name": "Water uptake, density and SAXS of the membrane",
+        "evidence": [
+          {
+            "id": "saxs",
+            "kind": "figure",
+            "locator": "Figure 2",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "experiment_kind": "physical",
+        "origin": "synthetic",
+        "result_values": [
+          {
+            "id": "lambda",
+            "status": "present",
+            "evidence_ids": [
+              "saxs"
+            ],
+            "unit": "1",
+            "value": 22,
+            "variable": "ex:mi/variable/lambda"
+          },
+          {
+            "id": "density",
+            "status": "present",
+            "evidence_ids": [
+              "saxs"
+            ],
+            "unit": "g/cm3",
+            "value": 1.98,
+            "variable": "ex:mi/variable/rho"
+          },
+          {
+            "id": "ionomer_peak",
+            "status": "present",
+            "evidence_ids": [
+              "saxs"
+            ],
+            "unit": "nm-1",
+            "value": 1.6,
+            "variable": "ex:mi/variable/q"
+          }
+        ],
+        "technique": "small-angle X-ray scattering"
+      }
+    },
+    {
+      "id": "ex:mi/characterization/pt-c-exafs",
+      "label": "Characterization",
+      "props": {
+        "name": "Pt L3-edge EXAFS of the Pt/C powder",
+        "evidence": [
+          {
+            "id": "exafs",
+            "kind": "figure",
+            "locator": "Figure 3",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "experiment_kind": "physical",
+        "origin": "synthetic",
+        "result_values": [
+          {
+            "id": "cn_pt_pt",
+            "status": "present",
+            "evidence_ids": [
+              "exafs"
+            ],
+            "unit": "1",
+            "value": 9.1,
+            "variable": "ex:mi/variable/cn"
+          },
+          {
+            "id": "r_pt_pt",
+            "status": "present",
+            "evidence_ids": [
+              "exafs"
+            ],
+            "unit": "Å",
+            "value": 2.75,
+            "variable": "ex:mi/variable/r"
+          }
+        ],
+        "technique": "X-ray absorption spectroscopy"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "ex:mi/link/1",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "fraction": {
+          "status": "present",
+          "basis": "mass of the catalyst",
+          "unit": "wt%",
+          "value": 40
+        },
+        "origin": "synthetic",
+        "role": "active_phase"
+      },
+      "source": "ex:mi/catalyst/pt-c",
+      "target": "ex:mi/material/pt"
+    },
+    {
+      "id": "ex:mi/link/2",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "support"
+      },
+      "source": "ex:mi/catalyst/pt-c",
+      "target": "ex:mi/material/carbon"
+    },
+    {
+      "id": "ex:mi/link/3",
+      "type": "HAS_FORMULATION",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/sample/pt-c",
+      "target": "ex:mi/catalyst/pt-c"
+    },
+    {
+      "id": "ex:mi/link/4",
+      "type": "HAS_PART",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "catalyst layer"
+      },
+      "source": "ex:mi/electrode/cathode",
+      "target": "ex:mi/sample/pt-c"
+    },
+    {
+      "id": "ex:mi/link/5",
+      "type": "HAS_PART",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "catalyst layer"
+      },
+      "source": "ex:mi/electrode/anode",
+      "target": "ex:mi/sample/pt-c"
+    },
+    {
+      "id": "ex:mi/link/6",
+      "type": "HAS_COMPONENT",
+      "props": {
+        "evidence": [
+          {
+            "kind": "text",
+            "locator": "Experimental, materials and cell",
+            "source": "ex:mi/source/ocv"
+          }
+        ],
+        "origin": "synthetic",
+        "role": "other",
+        "role_detail": "proton-conducting membrane"
+      },
+      "source": "ex:mi/electrolyte/membrane",
+      "target": "ex:mi/material/nafion"
+    },
+    {
+      "id": "ex:mi/link/7",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 1,
+        "origin": "synthetic",
+        "role": "reactant"
+      },
+      "source": "ex:mi/reaction/h2-o2",
+      "target": "ex:mi/species/h2"
+    },
+    {
+      "id": "ex:mi/link/8",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 0.5,
+        "origin": "synthetic",
+        "role": "reactant"
+      },
+      "source": "ex:mi/reaction/h2-o2",
+      "target": "ex:mi/species/o2"
+    },
+    {
+      "id": "ex:mi/link/9",
+      "type": "HAS_PARTICIPANT",
+      "props": {
+        "coefficient": 1,
+        "origin": "synthetic",
+        "role": "product"
+      },
+      "source": "ex:mi/reaction/h2-o2",
+      "target": "ex:mi/species/water"
+    },
+    {
+      "id": "ex:mi/link/10",
+      "type": "USES_CATALYST",
+      "props": {
+        "origin": "synthetic",
+        "state": "as_prepared"
+      },
+      "source": "ex:mi/test/ocv",
+      "target": "ex:mi/sample/pt-c"
+    },
+    {
+      "id": "ex:mi/link/11",
+      "type": "USES_ELECTRODE",
+      "props": {
+        "origin": "synthetic",
+        "role": "anode"
+      },
+      "source": "ex:mi/test/ocv",
+      "target": "ex:mi/electrode/anode"
+    },
+    {
+      "id": "ex:mi/link/12",
+      "type": "USES_ELECTRODE",
+      "props": {
+        "origin": "synthetic",
+        "role": "cathode"
+      },
+      "source": "ex:mi/test/ocv",
+      "target": "ex:mi/electrode/cathode"
+    },
+    {
+      "id": "ex:mi/link/13",
+      "type": "IN_ELECTROLYTE",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/test/ocv",
+      "target": "ex:mi/electrolyte/membrane"
+    },
+    {
+      "id": "ex:mi/link/14",
+      "type": "IN_CELL",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/test/ocv",
+      "target": "ex:mi/instrument/cell"
+    },
+    {
+      "id": "ex:mi/link/15",
+      "type": "OF_REACTION",
+      "props": {
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/test/ocv",
+      "target": "ex:mi/reaction/h2-o2"
+    },
+    {
+      "id": "ex:mi/link/16",
+      "type": "CHARACTERIZES",
+      "props": {
+        "origin": "synthetic",
+        "state": "as_prepared"
+      },
+      "source": "ex:mi/characterization/membrane-props",
+      "target": "ex:mi/sample/membrane"
+    },
+    {
+      "id": "ex:mi/link/17",
+      "type": "CHARACTERIZES",
+      "props": {
+        "origin": "synthetic",
+        "state": "as_prepared"
+      },
+      "source": "ex:mi/characterization/pt-c-exafs",
+      "target": "ex:mi/sample/pt-c"
+    },
+    {
+      "id": "ex:mi/catalyst/pt-c/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, materials and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/catalyst/pt-c",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/characterization/membrane-props/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Figure 2"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/characterization/membrane-props",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/characterization/pt-c-exafs/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Figure 3"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/characterization/pt-c-exafs",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/electrode/anode/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, materials and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/electrode/anode",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/electrode/cathode/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, materials and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/electrode/cathode",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/electrolyte/membrane/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, materials and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/electrolyte/membrane",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/instrument/cell/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, materials and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/instrument/cell",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/material/carbon/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, materials and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/material/carbon",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/material/nafion/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, materials and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/material/nafion",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/material/pt/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, materials and cell"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/material/pt",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/sample/membrane/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, Synthesis"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/sample/membrane",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/sample/pt-c/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Experimental, Synthesis"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/sample/pt-c",
+      "target": "ex:mi/source/ocv"
+    },
+    {
+      "id": "ex:mi/test/ocv/reported-in/ocv",
+      "type": "REPORTED_IN",
+      "props": {
+        "locators": [
+          "Figure 5",
+          "Table 2"
+        ],
+        "origin": "synthetic"
+      },
+      "source": "ex:mi/test/ocv",
+      "target": "ex:mi/source/ocv"
+    }
+  ],
+  "directed": true,
+  "graph": {
+    "data_status": "synthetic_example",
+    "follows_domains": [
+      "catalysis"
+    ],
+    "graph_id": "ex:mi/graph",
+    "schema": "scale-catal",
+    "schema_version": "0.8.7",
+    "stewardship": {
+      "access": "public"
+    },
+    "title": "A PEM fuel cell's membrane, ionomer and catalyst: hydration, structure and emission (synthetic)"
+  },
+  "multigraph": true
+}

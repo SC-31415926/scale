@@ -3037,6 +3037,8 @@ quantities:
     capacitance_per_area: M-1 L-4 T4 I2
     capacitance_per_mass: M-2 L-2 T4 I2
     electric_resistivity: M L3 T-3 I-2
+    current_per_volume: L-3 I
+    mass_per_area_time: M L-2 T-1
   units:
     description: |
       The symbols a unit is read from. A unit is read as the source prints it: SI prefixes before the prefixed
@@ -3742,7 +3744,7 @@ quantities:
         (its definition says so), alone or divided by the amount of catalyst, a volume or an electrode or illuminated
         area (a space-time yield, a mass-normalized rate); the unit's dimension and the denominator decide the quantity,
         and a volumetric rate is comparable only at one stated reference condition.
-      dimensions: [molar_flow, mass_flow, volumetric_flow, frequency, amount_per_mass_time, amount_per_volume_time, amount_per_area_time, mass_per_volume_time]
+      dimensions: [molar_flow, mass_flow, volumetric_flow, frequency, amount_per_mass_time, amount_per_volume_time, amount_per_area_time, mass_per_volume_time, mass_per_area_time]
       compare_by:
       - species
       - context: flow_reference
@@ -4321,6 +4323,48 @@ quantities:
         says (a catalyst layer's proton resistivity, a plate's through-plane resistivity); a resistance times an area is
         an area_specific_resistance.
       dimensions: [electric_resistivity]
+      maturity: provisional
+    area:
+      description: An area of an electrode, a cell or a part (cm2), its definition saying of what and how it was found
+        (geometric, active, electrochemically active from the Hupd or CO charge); an area per mass of catalyst is a
+        specific_surface_area.
+      dimensions: [area]
+      maturity: provisional
+    scan_rate:
+      description: The rate a potential is swept at in a voltammetry or a linear sweep (mV/s), its definition saying
+        of which sweep; a voltage lost per hour of a test is a voltage_decay_rate.
+      dimensions: [electric_potential_per_time]
+      maturity: provisional
+    hydration_number:
+      description: The water molecules a membrane or an ionomer holds per ionic group (λ, mol H2O per mol SO3H),
+        dimensionless; the water taken up as a share of the dry mass is a water_uptake.
+      dimensions: [dimensionless]
+      maturity: provisional
+    coordination_number:
+      description: The number of neighbours of an absorbing atom in a shell (from an EXAFS fit) or of a site in a
+        model, dimensionless, its definition naming the atom pair and the shell (Pt-Pt, Fe-N first shell).
+      dimensions: [dimensionless]
+      maturity: provisional
+    bond_length:
+      description: The distance between two bonded or neighbouring atoms (Å, pm), from an EXAFS fit or a computed
+        structure, its definition naming the atom pair; a distance between lattice planes is an interplanar_spacing.
+      dimensions: [length]
+      maturity: provisional
+    density:
+      description: A mass per volume of a material, a layer or a part (g/cm3), its definition saying which density
+        (bulk, skeletal, true); a component dissolved in a mixture has a concentration.
+      dimensions: [mass_concentration]
+      maturity: provisional
+    scattering_vector:
+      description: The magnitude of a scattering vector q of a small-angle scattering peak or feature (nm-1, Å-1), its
+        definition saying which feature (an ionomer peak, a crossover); a diffraction peak's angle is a
+        diffraction_angle.
+      dimensions: [wavenumber]
+      maturity: provisional
+    volumetric_current_density:
+      description: An electric current divided by the volume of an electrode or a catalyst layer (A/cm3), its
+        definition saying which volume; a current per electrode area or catalyst mass is a current_density.
+      dimensions: [current_per_volume]
       maturity: provisional
     contact_angle:
       description: The contact angle of a liquid (water, unless the definition says otherwise) on a surface (°),
