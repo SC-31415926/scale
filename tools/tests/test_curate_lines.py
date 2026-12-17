@@ -41,7 +41,8 @@ class Scripted:
             "results": ".conditions.rate_constant = tab1:2:2 s-1",                # no current record: a problem
             "claims": f"claim/c1 Claimm @{s}",                                    # stays wrong: left out
         }
-        self.fixes = {"results": "USE test/t1\n.conditions.rate_constant = tab1:2:2 s-1", "claims": f"claim/c1 Claimm @{s}"}
+        self.fixes = {"results": "1: USE test/t1\n1+: .conditions.rate_constant = tab1:2:2 s-1",
+                      "claims": f"1: claim/c1 Claimm @{s}"}
         self.seen = []
 
     def __call__(self, messages):
@@ -49,11 +50,8 @@ class Scripted:
         self.seen.append(messages)
         if "List every record" in task:
             return "```\n" + self.registry + "```"
-        if "Your lines for **registry**" in task:                          # its record had no name
-            assert "line 2: catalyst/cu has no name (required for a Catalyst)" in task
-            return "```\n" + self.registry.replace(f"Catalyst @{self.sid}", f"Catalyst @{self.sid} | name=\"Cu/ZnO\"") + "```"
         for name in SECTIONS:
-            if f"Your lines for **{name}**" in task:
+            if f"Lines of section **{name}**" in task:
                 assert "line 1:" in task                                       # the problems, by line
                 return "```\n" + self.fixes[name] + "\n```"
         if "Section **characterization**" in task:
@@ -64,7 +62,7 @@ class Scripted:
         raise AssertionError(task[:200])
 
 
-def test_a_source_is_curated_by_registry_sections_and_fixes_and_a_section_that_stays_wrong_or_fails_is_left_out(folder):
+def test_a_source_is_curated_by_registry_sections_and_fixes_and_a_line_that_stays_wrong_is_dropped(folder):
     sid = next(s for p in Builder(folder, REPO).tools.index().order for s in Builder(folder, REPO).tools.index().ids(p)
                if "250" in Builder(folder, REPO).tools.index().get(s))
     model = Scripted(sid)
@@ -73,13 +71,16 @@ def test_a_source_is_curated_by_registry_sections_and_fixes_and_a_section_that_s
     assert list(summary["left_out"]) == ["claims"] and "Claimm" in summary["left_out"]["claims"][0]
     assert list(summary["failed"]) == ["characterization"] and "no text" in summary["failed"]["characterization"]
     labels = [c["label"] for c in summary["calls"]]
-    assert labels[:2] == ["registry", "registry.fix1"] and set(SECTIONS) <= set(labels)
+    assert labels[0] == "registry" and "registry.fix1" not in labels and set(SECTIONS) <= set(labels)
     assert {"results.fix1", "claims.fix1", "claims.fix2"} <= set(labels) and "tests.fix1" not in labels
     doc = json.loads(next(folder.glob("*.graph.json")).read_text())
     test = next(n for n in doc["nodes"] if n["id"].endswith("/test/t1"))
     assert test["props"]["conditions"]["rate_constant"]["value"] == 2.5e-3
     assert test["props"]["conditions"]["temperature"]["value"] == 250
     assert not any(n["label"] == "Claim" for n in doc["nodes"])
+    cu = next(n for n in doc["nodes"] if n["id"].endswith("/catalyst/cu"))
+    assert cu["props"]["name"] == "cu"                                              # a missing name: its id's words
+    assert "# dropped: claim/c1 Claimm" in (folder / "work" / "lines" / "claims.lines").read_text()
     assert (folder / "work" / "lines" / "results.lines").read_text().startswith("USE test/t1")
     system, user = model.seen[0][0]["content"], model.seen[0][1]["content"]
     assert f"{sid} {PROSE}" in user and "row 2: CuZn | 8.1 | 2.5" in user           # numbered sentences and rows
@@ -107,13 +108,10 @@ def test_a_number_no_value_cites_is_offered_again_and_a_value_the_checker_reads_
             return f"```\nUSE test/t1\n.conditions.temperature = 250 °C @{s}\n```"
         if "Completeness" in task:
             asked["more"] = task
-            return f"```\nUSE test/t1\n.conditions.pressure = 50 bar @{s}\nreactor/r1 Reactor @{s}\n```"
-        if "Your lines for **more1**" in task and "has no name" in task:          # a record of its own, unnamed
-            asked["unnamed"] = task
-            return f"```\nUSE test/t1\n.conditions.pressure = 50 bar @{s}\n```"
-        if "Your lines for **more1**" in task:
+            return f"```\n{s} | test/t1 | conditions | pressure | 50 | bar | -\n{s} | reactor/r1 | conditions | x | 1 | K | -\n```"
+        if "Lines of section **more1**" in task:
             asked["fix"] = task
-            return "```\nUSE test/t1\n```"                                   # the flagged value taken out
+            return "```\n2:\n```"                                             # the flagged value taken out
         return "```\n```"
 
     def checker(messages):
@@ -124,9 +122,41 @@ def test_a_number_no_value_cites_is_offered_again_and_a_value_the_checker_reads_
     summary = curate_folder(folder, model, REPO, workers=2, checker=checker, more_parts=1)
     assert "not cited: 50" in asked["more"] and "250" not in asked["more"].split("not cited:")[1]
     assert "value check:" in asked["fix"] and "conditions.pressure = 50 bar" in asked["fix"]
-    assert "line 3: reactor/r1 has no name" in asked["unnamed"]
     assert summary["value_check"]["values"] == 2 and summary["value_check"]["flagged"] == 1
     assert list(summary["value_check"]["items"]) == ["more1"] and summary["written"], summary
     doc = json.loads(next(folder.glob("*.graph.json")).read_text())
     conditions = next(n for n in doc["nodes"] if n["id"].endswith("/test/t1"))["props"]["conditions"]
     assert set(conditions) == {"temperature"}
+
+
+def test_a_fix_answer_replaces_drops_and_adds_lines_by_number():
+    from scale.curate_lines import splice
+    text = "a\nb\nc"
+    assert splice(text, "2: B\n3:\n1+: a2") == "a\na2\nB\n# dropped by the fix: c"
+    assert splice(text, "USE a/b\n.p = 1 %") == "USE a/b\n.p = 1 %"                  # the section written again
+    assert splice(text, "no idea") == text
+
+
+def test_a_fix_may_change_or_drop_only_the_lines_with_problems():
+    from scale.curate_lines import splice
+    text = "a/x A @1.1\n.p = 1 V @1.1\n.q = 2 V @1.2\n.r = 3 V @1.3"
+    got = splice(text, "2:\n3: .q = 2 V @1.3\n4:\n4+: .s = 4 V @1.4", bad={3})
+    assert got.splitlines() == ["a/x A @1.1", ".p = 1 V @1.1", ".q = 2 V @1.3", ".r = 3 V @1.3", ".s = 4 V @1.4"]
+
+
+def test_completeness_rows_are_placed_by_the_label_of_their_record(folder):
+    from scale.curate_lines import rows_to_lines
+    from scale.lines import compile_lines
+    b = Builder(folder, REPO)
+    sid = next(s for p in b.tools.index().order for s in b.tools.index().ids(p) if "250" in b.tools.index().get(s))
+    assert not compile_lines(b, f"test/t1 CatalyticTest @{sid} | name=\"t\"\nspecies/co ChemicalSpecies @{sid} | name=\"CO\"", {})
+    got = rows_to_lines(b, f"""```
+{sid} | test/t1 | temperature | - | 250 | °C | -
+{sid} | test/t1 | faradaic_efficiency | fe_co | 50 | bar | species/co
+{sid} | test/t1 | pressure_drop | dp | 50 | bar | -
+{sid} | test/none | conditions | x | 1 | K | -
+```""")
+    assert "USE test/t1\n.temperature = 250 °C" in got
+    assert ".faradaic_efficiency[fe_co] = 50 bar" in got and "target=species/co" in got
+    assert ".conditions.dp = 50 bar" in got or ".result_values[dp]" in got      # a property the label lacks
+    assert "# no record test/none" in got

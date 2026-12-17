@@ -114,3 +114,19 @@ DEFAULT CatalyticTest
     lines_named = sorted({int(p.split(":")[0].split()[1]) for p in res["problems"]})
     assert lines_named == [2, 3, 4, 5, 6, 8, 9, 10, 11, 12], res["problems"]
     assert next(folder.glob("*.graph.json")).read_text() == before
+
+
+
+def test_a_table_line_writes_each_cell_of_its_rows_and_columns_on_the_rows_records(folder):
+    sid = _sid(folder, "fixed-bed reactor")
+    b = Builder(folder, REPO)
+    problems = compile_lines(b, f"""var/conv Variable @{sid} | name="conversion"; scale=quantitative; quantity_kind=conversion
+var/k Variable @{sid} | name="rate constant"; scale=quantitative
+test/{{cu,cuzn}} CatalyticTest @{sid} | name="test over {{1}}"
+TABLE tab1:1..2 -> test/{{cu,cuzn}}.result_values | 1=var/conv; 2=var/k
+""", {})
+    assert not [p for p in problems if "tab1" in p or "TABLE" in p], problems
+    cu = b.nodes[b.rid("test/cu")]["props"]["result_values"]
+    assert [v["value"] for v in cu] == [12.5, pytest.approx(4.1e-3)]          # the header's power of ten applied
+    assert cu[0]["unit"] == "%" and cu[0]["variable"] == b.rid("var/conv") and "row 1: Cu" in cu[0]["definition"]
+    assert [v["value"] for v in b.nodes[b.rid("test/cuzn")]["props"]["result_values"]][0] == 8.1

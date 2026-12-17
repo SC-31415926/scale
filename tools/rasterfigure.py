@@ -22,10 +22,10 @@ the series' legend label, x, y and the reading's uncertainty in y::
     none "a micrograph: nothing plotted"
 
 **Merge.** :func:`merge` turns the readings into panels of the readings dictionary. With two readings a point is
-kept where both read it (the same series, the same x, y within :data:`scale.pagereading.FIGURE_TOLERANCE`, as an
-independent second reading of a figure point is confirmed): its y the mean, its uncertainty the larger of the two
-given and half their difference; a point only one reading has, or two readings that disagree, is left out and listed
-in the panel's ``unconfirmed``. One reading alone gives its points with the uncertainty it gave, the evidence noting
+kept where both read it (the same series by legend, the same x or the other reading's series interpolated at its x,
+y within twice :data:`scale.pagereading.FIGURE_TOLERANCE` or 3 % of the panel's span): its y the mean, its
+uncertainty the larger of the two given and half their difference. A point only one reading has is kept as read
+once; two readings that disagree beyond that are left out and listed in the panel's ``unconfirmed``. One reading alone gives its points with the uncertainty it gave, the evidence noting
 that it was read once. The evidence is ``kind: figure, reading: vision`` with the panel's region; the compiler checks
 each value against it as it does a vector reading's.
 """
@@ -149,26 +149,68 @@ def _same_x(a, b) -> bool:
     return _agree(a, b)
 
 
+def _series_key(p: dict) -> tuple:
+    return (p.get("panel") or "", (p.get("legend") or "").strip().lower() or p["series"])
+
+
+def _interp(pts: list[dict], x: float) -> float | None:
+    """y of a series at x by linear interpolation between its two nearest points around x, else None."""
+    num = sorted((q["x"], q["y"]) for q in pts if isinstance(q["x"], (int, float)))
+    for (x0, y0), (x1, y1) in zip(num, num[1:]):
+        if x0 <= x <= x1 and x1 > x0:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return None
+
+
 def consensus(r1: dict, r2: dict | None) -> tuple[list[dict], list[str]]:
-    """The points both readings read (module docstring), and what one reading alone has or the two disagree on."""
+    """The points of two independent readings made one (module docstring): a point both read (the same series by its
+    legend, the same x; or the other reading's series interpolated at its x) within the tolerance is their mean; a
+    point only one reading has is kept as read once; two readings further apart than three tolerances are left out
+    and listed, as is a point one reading has where the other's series disagrees."""
     if r2 is None:
         return [dict(p, reads=1) for p in r1["points"]], []
-    kept, unconfirmed, pool = [], [], list(r2["points"])
+    ys = [p["y"] for p in r1["points"] + r2["points"]]
+    span = (max(ys) - min(ys)) if ys else 0.0
+
+    def tol(a: float, b: float) -> float:
+        rel, ab = FIGURE_TOLERANCE
+        return max(rel * max(abs(a), abs(b)), ab, 0.03 * span)
+    by2: dict[tuple, list[dict]] = {}
+    for q in r2["points"]:
+        by2.setdefault(_series_key(q), []).append(q)
+    kept, unconfirmed, used = [], [], set()
     for p in r1["points"]:
-        hit = next((q for q in pool if q.get("panel") == p.get("panel") and q["series"] == p["series"]
-                    and _same_x(p["x"], q["x"])), None)
-        where = f"{p.get('panel') or ''}{' ' if p.get('panel') else ''}{p['series']}"
-        if hit is None:
-            unconfirmed.append(f"{where} x={p['x']}: read once")
+        where = f"{p.get('panel') or ''}{' ' if p.get('panel') else ''}{p['series']} x={p['x']}"
+        other = by2.get(_series_key(p)) or [q for q in r2["points"] if q.get("panel") == p.get("panel")
+                                              and q["series"] == p["series"]]
+        hit = next((q for q in other if id(q) not in used and _same_x(p["x"], q["x"])), None)
+        y2 = hit["y"] if hit else (_interp(other, p["x"]) if isinstance(p["x"], (int, float)) else None)
+        if hit:
+            used.add(id(hit))
+        if y2 is None:
+            kept.append(dict(p, reads=1))
             continue
-        pool.remove(hit)
-        if not _agree(p["y"], hit["y"]):
-            unconfirmed.append(f"{where} x={p['x']}: y read {p['y']:g} and {hit['y']:g}")
+        d = abs(p["y"] - y2)
+        if d > 2 * tol(p["y"], y2):
+            unconfirmed.append(f"{where}: y read {p['y']:g} and {y2:g}")
             continue
-        u = max(p["u_y"] or 0, hit["u_y"] or 0, abs(p["y"] - hit["y"]) / 2)
-        kept.append(dict(p, y=(p["y"] + hit["y"]) / 2, u_y=u or None, reads=2))
-    unconfirmed += [f"{q.get('panel') or ''}{' ' if q.get('panel') else ''}{q['series']} x={q['x']}: read once"
-                    for q in pool]
+        u = max(p["u_y"] or 0, (hit or {}).get("u_y") or 0, d / 2)
+        kept.append(dict(p, y=(p["y"] + y2) / 2, u_y=u or None, reads=2))
+    by1: dict[tuple, list[dict]] = {}
+    for p in r1["points"]:
+        by1.setdefault(_series_key(p), []).append(p)
+    for q in r2["points"]:
+        if id(q) in used:
+            continue
+        other = by1.get(_series_key(q)) or []
+        y1 = _interp(other, q["x"]) if isinstance(q["x"], (int, float)) else None
+        if y1 is not None and abs(q["y"] - y1) > 2 * tol(q["y"], y1):
+            unconfirmed.append(f"{q.get('panel') or ''}{q['series']} x={q['x']}: y read {q['y']:g}, other reading "
+                               f"{y1:g}")
+            continue
+        series = (other[0]["series"] if other else q["series"])
+        kept.append(dict(q, series=series, reads=2 if y1 is not None else 1,
+                         y=(q["y"] + y1) / 2 if y1 is not None else q["y"]))
     return kept, unconfirmed
 
 
