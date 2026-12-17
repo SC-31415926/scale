@@ -52,7 +52,7 @@ def test_a_raster_panel_is_cropped_with_its_prompt(folder):
     assert json.loads((d / "jobs.json").read_text())[0]["region"] == readings["fig1"]["panels"][0]["region"]
 
 
-def test_two_readings_keep_the_points_they_agree_on_and_list_the_rest(folder):
+def test_two_readings_keep_the_points_they_agree_on_and_one_reading_alone_and_list_disagreements(folder):
     readings = read_figures(folder)
     rasterfigure.jobs(folder, readings)
     d = folder / "work" / "figures" / "raster"
@@ -63,8 +63,8 @@ def test_two_readings_keep_the_points_they_agree_on_and_list_the_rest(folder):
     s1, s2 = rd["series"]
     assert [(m["x"], m["y"]) for m in s1["markers"]] == [(-0.8, 45.5)] and s1["legend"] == "Cu"
     assert s1["markers"][0]["u_y"] == 1.0                       # the larger of the given and half the difference
-    assert [(m["x"], m["y"]) for m in s2["markers"]] == [(-0.8, pytest.approx(20.2))]
-    assert sorted(rd["unconfirmed"]) == ["s1 x=-0.9: y read 52 and 60", "s2 x=-0.9: read once"]
+    assert [(m["x"], m["y"]) for m in s2["markers"]] == [(-0.8, pytest.approx(20.2)), (-0.9, 31.0)]   # read once
+    assert rd["unconfirmed"] == ["s1 x=-0.9: y read 52 and 60"]
     assert rd["evidence"]["reading"] == "vision" and "two independent readings agree" in rd["evidence"]["note"]
     text = summary(readings)
     assert "panel fig1 (read by eye" in text and "x Potential (V vs RHE)" in text and "m1 (-0.8, 45.5)" in text

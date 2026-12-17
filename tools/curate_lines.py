@@ -37,8 +37,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -62,30 +64,66 @@ SECTIONS = {
                  "preparations, step by step with amounts, temperatures, times and atmospheres as values",
     "characterization": "every characterization of a sample, with the instrument when named and the results it "
                         "reports (as result values with their Variables), and the catalyst states it determines",
-    "tests": "every catalytic test the source itself ran, of whatever kind (thermal, electrochemical, photochemical, "
-             "plasma), with its reactor or cell, feed, catalyst sample and all its stated conditions",
+    "tests": "every catalytic test the source itself ran (in a review: each cited study it reports results of), of "
+             "whatever kind (thermal, electrochemical, photochemical, plasma), with its reactor or cell, feed, catalyst "
+             "sample and all its stated conditions",
     "results": "the results of those tests (conversions, selectivities, yields, rates, efficiencies, stabilities) as "
-               "result values with their Variables and targets, from the text and cell by cell from the tables",
+               "result values with their Variables and targets, from the text, and from each table with cells as one "
+               "TABLE line per block of rows that share their records (the code reads every cell; you name the "
+               "rows, the records and what each column measures, by the column's [number] in the header). In a "
+               "research paper a row that reports another work (a reference in the row) is not this source's result: "
+               "leave it out; in a review it goes on that cited study's record",
+    "computations": "every computation or model the source itself ran (DFT, molecular dynamics, microkinetic or "
+                    "continuum models, techno-economic or life-cycle analyses), with its method and settings, and "
+                    "its computed results (energies, barriers, rates, costs) as result values with their Variables",
     "claims": "the source's claims and hypotheses in your own words, each linked to the tests and results that "
               "support it",
-    "figures": "the values plotted in the figures read below from their drawings, each on the record it belongs to "
-               "(the caption and the legend say which series is which sample or condition), with its figure point "
-               "as evidence (`.conditions.x = 45 % @fig2b:s1.m3`, the number as read there); a figure not read is "
-               "left out",
+    "figures": "the values plotted in the figures read below from their drawings: each data series as ONE `SERIES` "
+               "line on the record it belongs to (the caption and the legend say which series is which sample or "
+               "condition), with the Variables they need; never write a figure's points one by one; a figure not "
+               "read is left out; in a review a figure reproduced from a cited work goes on that work's record",
 }
+WHOSE = ("# Whose results\n\nA research paper's records are the tests, characterizations and computations it ran "
+         "itself; values of other works it only compares with (a sentence or a table row citing a reference) are "
+         "left out. A review (its results are mostly other works', cited by reference) is curated for what it "
+         "reports: each cited study whose results it gives (in a table row, a reproduced figure or a sentence) is a "
+         "record of its own, a test, characterization or computation named with \"(cited from ref. [N])\", holding "
+         "the values the review prints or plots for that study. A review is never left without results because "
+         "they are second-hand.")
 CARD_LABELS = ["ChemicalSpecies", "Material", "Catalyst", "CatalystSample", "Preparation", "ProcedureStep",
                "Characterization", "CatalystState", "Instrument", "CatalyticTest", "Reactor", "Feed", "Reaction",
-               "ElectrochemicalCell", "Electrode", "Electrolyte", "Variable", "Analysis", "Claim", "Hypothesis"]
+               "ElectrochemicalCell", "Electrode", "Electrolyte", "Variable", "Analysis", "Computation", "Model",
+               "StructureModel", "Claim", "Hypothesis"]
 SECTION = re.compile(r"^##\s*(\w+)\s*$")
 
 
 # ------------------------------------------------------------------------------------------------ context, in code
-def paper_text(builder: Builder) -> str:
+PAGE_CAP = 200            # sentences of one page shown (a supplementary spreadsheet page can hold thousands of rows)
+
+
+def numeric_share(text: str) -> float:
+    """The share of a text's words that are numbers."""
+    toks = [t for t in text.split() if re.search(r"\w", t)]
+    return sum(bool(re.fullmatch(r"[-+−]?\d[\d.,eE+−-]*%?", t)) for t in toks) / max(len(toks), 1)
+
+
+def data_listing(text: str, min_chars: int = 15000) -> bool:
+    """A long page whose words are mostly numbers: a printed data listing, not prose or a table."""
+    return len(text) >= min_chars and numeric_share(text) >= 0.6
+
+
+def paper_text(builder: Builder, cap: int = PAGE_CAP) -> str:
     ix = builder.tools.index()
     out = []
     for page in ix.order:
-        out.append(f"[page {page}]")
-        out += [f"{sid} {ix.get(sid)}" for sid in ix.ids(page)]
+        ids = ix.ids(page)
+        whole = " ".join(ix.get(sid) for sid in ids)
+        if data_listing(whole):
+            out.append(f"[page {page}] (a data listing of {len(whole) // 1000}k characters, left out)")
+            continue
+        out += [f"{sid} {ix.get(sid)}" for sid in ids[:cap]]
+        if len(ids) > cap:
+            out.append(f"[{len(ids) - cap} more rows of this page are not shown]")
     return "\n".join(out)
 
 
@@ -98,7 +136,8 @@ def tables_text(folder: Path) -> str:
             continue
         rows = [r.split("\t") for s in segs for r in (folder / s["tsv"]).read_text(encoding="utf-8").splitlines()]
         out.append(f"### {t['key']}: {t.get('label') or ''} {t.get('caption') or ''}".rstrip())
-        out.append("header: " + " | ".join(rows[0]))
+        out.append("header (TABLE lines name a column by its [number]): "
+                   + " | ".join(f"[{j}] {h}" for j, h in enumerate(rows[0])))
         out += [f"row {k}: " + " | ".join(r) for k, r in enumerate(rows[1:], 1)]
         factors = {c["header"]: c["factor"] for s in segs for c in s.get("column_factors") or []}
         if factors:
@@ -124,6 +163,17 @@ def schema_card(spec: dict, labels: list[str] = CARD_LABELS) -> str:
     return "\n".join(out + ["", "Links (type: from -> to, among these labels):"] + links)
 
 
+def kinds_card(spec: dict) -> str:
+    """The quantity kinds the kernel declares: a quantitative Variable names one (quantity_kind)."""
+    from . import quantities
+    c = quantities.contracts(spec)
+    if not c:
+        return ""
+    return ("\n\nA quantitative Variable names its quantity_kind, one of: " + ", ".join(sorted(c.kinds))
+            + ". A result value names its Variable (variable=var/...); a faradaic efficiency, selectivity, yield, rate "
+            "or partial current of a product names the product species (target=species/...).")
+
+
 def missing_required(b: Builder, text: str, only: set | None = None) -> list[str]:
     """Each record written by ``text`` (of ``only``, when given) without a property its label requires, named by its
     record line."""
@@ -140,6 +190,9 @@ def missing_required(b: Builder, text: str, only: set | None = None) -> list[str
             continue
         need = list(common) + list(b.spec["nodes"].get(n["label"], {}).get("required") or [])
         lack = [k for k in dict.fromkeys(need) if k not in n["props"]]
+        if "name" in lack:                              # a name says which record it is: its id's words
+            n["props"]["name"] = rid.rsplit("/", 1)[-1].replace("-", " ").replace("_", " ")
+            lack.remove("name")
         if lack:
             out.append(f"line {first.get(rid, 0)}: {rid.rsplit('/', 2)[-2]}/{rid.rsplit('/', 1)[-1]} has no "
                        f"{', '.join(lack)} (required for a {n['label']})")
@@ -171,7 +224,9 @@ def values_with_sentences(b: Builder):
         sids = []
         for i in v.get("evidence_ids") or []:
             s = (ev.get(i) or {}).get("sentence")
-            if s:
+            if isinstance(s, list):                    # consecutive sentences of one page
+                sids += [x for x in s if isinstance(x, str)]
+            elif s:
                 sids.append(s)
         if sids:
             yield rid, path, v, sids
@@ -201,21 +256,177 @@ def fences(text: str) -> str:
     return "\n".join(x for x in body.splitlines() if not x.strip().startswith("```")).strip()
 
 
+LINE_START = re.compile(r"^(#|USE\b|DEFAULT\b|SERIES\b|L\s|[.<>]|\S+/\S+\s+[A-Z])")
+
+
+CASCADE = re.compile(r"was not written above|no such record above|write it with N first")
+
+
+def roots(problems: list[str]) -> list[str]:
+    """The problems a fix is asked about: a line that fails only because a record line above it failed is fixed by
+    fixing that record line, so it is left out of the list when the section has a problem of its own."""
+    own = [p for p in problems if not CASCADE.search(p)]
+    return own or problems
+
+
+ROW = re.compile(r"^\s*`?\s*(S?\d+\.\d+|tab\w*?\d+:\d+:\d+)\s*\|\s*([\w.-]+/[\w.{},-]+)\s*\|\s*([A-Za-z_]\w*)\s*\|"
+                 r"\s*([^|]*?)\s*\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*([^|`]*?)\s*`?\s*$")
+FALLBACK = ("result_values", "conditions", "properties", "settings")
+
+
+def rows_to_lines(b: Builder, answer: str) -> str:
+    """Completeness rows ``<sentence> | <record> | <property> | <key> | <number or low..high> | <unit> | <species/var or
+    ->`` as lines: the code puts each number where the record's label keeps it (a list of values gets an entry with the
+    key as its id, a map the key, a value property the value), and a property the label does not have goes to the
+    first of result_values, conditions, properties, settings the label has. A row naming no built record is left out
+    (as a comment)."""
+    out: list[str] = []
+    made_vars: set[str] = set()
+    ix = b.tools.index()
+
+    def known_sid(x: str) -> str:
+        """A sentence id as written, or its supplementary twin when the S was left off (1.153 for S1.153)."""
+        if ":" in x:
+            return x
+        try:
+            ix.span(x)
+            return x
+        except (ValueError, KeyError):
+            try:
+                ix.span("S" + x)
+                return "S" + x
+            except (ValueError, KeyError):
+                return x
+
+    for raw in answer.splitlines():
+        m = ROW.match(raw)
+        if not m:
+            continue
+        sid, rid, prop, key, num, unit, about = (x.strip() for x in m.groups())
+        sid = known_sid(sid)
+        node = b.nodes.get(b.rid(rid)) or next((n for r, n in b.nodes.items() if r.lower() == b.rid(rid).lower()), None)
+        if node is None:
+            out.append(f"# no record {rid}: {raw.strip()}")
+            continue
+        declared = b._declared(label=node["label"])
+        key = re.sub(r"[^a-z0-9]+", "_", (key if key not in ("", "-") else prop).lower()).strip("_") or prop
+        if prop not in declared:
+            alt = next((p for p in FALLBACK if p in declared), None)
+            if alt is None:
+                out.append(f"# {rid} has no {prop}: {raw.strip()}")
+                continue
+            key = key if key not in ("", "-") and key != alt else prop
+            prop = alt
+        d = declared[prop]
+        kind, item = d.get("type"), (d.get("items") or {}).get("type")
+        unit = " 1" if unit in ("-", "", "none") else " " + unit       # 1: a number without a unit
+        value = f"{num}{unit} @{sid}"
+        fields = []
+        if about.startswith("species/"):
+            fields.append(f"target={about}")
+        var = about if about.startswith("var/") else None
+        if kind == "list" and item == "value":
+            if prop == "result_values" and var is None:
+                var = f"var/{key.replace('_', '-')}"[:44]
+                if var not in made_vars and b.rid(var) not in b.nodes:
+                    out.append(f'{var} Variable @{sid} | name="{key.replace("_", " ")}"; scale=quantitative')
+                    made_vars.add(var)
+            if var:
+                fields.append(f"variable={var}")
+            line = f".{prop}[{key}] = {value}"
+        elif kind == "map":
+            line = f".{prop}.{key} = {value}"
+        elif kind == "value":
+            line = f".{prop} = {value}"
+        else:
+            out.append(f"# {rid}.{prop} holds no number: {raw.strip()}")
+            continue
+        out += [f"USE {rid}", line + (" | " + "; ".join(fields) if fields else "")]
+    return "\n".join(out)
+
+
+def split_registry(text: str) -> tuple[str, str]:
+    """The registry's record lines, and the lines it wrote beyond them (values, links, series), moved to a part of
+    their own with ``USE`` naming the record they were written under."""
+    keep, extra, cur = [], [], None
+    for line in text.splitlines():
+        s = line.strip()
+        tok = s.split()
+        if not s or s.startswith("#") or SECTION.match(s) or (len(tok) >= 2 and "/" in tok[0]
+                                                               and re.fullmatch(r"[A-Z]\w*", tok[1])):
+            keep.append(line)
+            if len(tok) >= 2 and "/" in tok[0] and not s.startswith("#"):
+                cur = tok[0]
+            continue
+        if s.startswith("USE "):
+            cur = s.split(None, 1)[1]
+            extra.append(line)
+            continue
+        if cur and (s.startswith(".") or s[0] in "<>") and (not extra or extra[-1] != f"USE {cur}"):
+            last_use = next((x for x in reversed(extra) if x.startswith("USE ")), None)
+            if last_use != f"USE {cur}":
+                extra.append(f"USE {cur}")
+        extra.append(line)
+    return "\n".join(keep), "\n".join(extra)
+
+
+def splice(text: str, answer: str, bad: set[int] | None = None) -> str:
+    """Apply a fix's replacements (``<n>: <line>``, ``<n>:`` drops it, ``<n>+: <line>`` adds after it) to ``text``. An
+    answer with no replacement that reads as whole lines is taken as the section written again. With ``bad`` (the
+    numbers of the lines that have problems), only those lines may be replaced or dropped: a line that compiles
+    stays as written."""
+    lines = text.splitlines()
+    rep: dict[int, str | None] = {}
+    after: dict[int, list[str]] = {}
+    seen = False
+    for raw in answer.splitlines():
+        m = re.match(r"^\s*(\d+)\s*(\+?)\s*:\s?(.*)$", raw)
+        if not m:
+            continue
+        seen = True
+        n, plus, body = int(m.group(1)), m.group(2), m.group(3).rstrip()
+        q = re.match(r"^`([^`]*)`", body.strip())        # a line given in backticks, maybe with a remark after it
+        if q:
+            body = q.group(1)
+        if plus:
+            after.setdefault(n, []).append(body)
+        elif bad is None or n in bad:
+            rep[n] = body if body.strip() else None
+    if not seen and bad:                                  # problems on named lines: a fix is by line number only
+        return text
+    if not seen:
+        body = [x for x in answer.splitlines() if x.strip()]
+        looks = sum(bool(LINE_START.match(x.strip())) for x in body)
+        return answer if body and looks >= max(1, len(body) // 2) and len(body) >= len(lines) // 2 else text
+    out = []
+    for k, line in enumerate(lines, 1):
+        if k in rep:
+            out.append(rep[k] if rep[k] is not None else "# dropped by the fix: " + line)
+        else:
+            out.append(line)
+        out += after.get(k, [])
+    out += after.get(0, [])
+    return "\n".join(out)
+
+
 # ------------------------------------------------------------------------------------------------ the run
 class Run:
-    def __init__(self, folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 2,
+    def __init__(self, folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 1,
                  checker: Model | None = None, more_parts: int = 3, figure_reader: Model | None = None,
-                 figure_reads: int = 2, figure_reader_openai: bool = False):
+                 figure_reads: int = 2, figure_reader_openai: bool = False, fixer: Model | None = None,
+                 more_model: Model | None = None):
         self.folder, self.model, self.workers, self.fix_rounds = Path(folder), model, workers, fix_rounds
         self.checker, self.more_parts = checker, more_parts
+        self.fixer = fixer or model                     # fixes: replacement lines for the lines with problems
+        self.more_model = more_model or model           # completeness: lines for numbers no value cites
         b = Builder(self.folder, repo)
         self.repo = b.tools.repo
         self.work = self.folder / "work" / "lines"
         self.work.mkdir(parents=True, exist_ok=True)
         self.system = ("You curate one scientific source into a knowledge graph by writing lines in the format "
                        "below. Write only lines, in one fenced block. Cite sentence ids from the source's text; never "
-                       "invent a number, and leave out what the source does not state.\n\n" + rules(self.repo)
-                       + "\n\n# Schema\n\n" + schema_card(b.spec))
+                       "invent a number, and leave out what the source does not state.\n\n" + WHOSE + "\n\n" + rules(self.repo)
+                       + "\n\n# Schema\n\n" + schema_card(b.spec) + kinds_card(b.spec))
         self.figures = figurerows.read_figures(self.folder, workers) if figurerows_ok() else {}
         self.raster_jobs: list[dict] = []
         if self.figures:                    # panels the drawing cannot give: cropped, read by eye, then merged
@@ -229,18 +440,43 @@ class Run:
                         + figurerows.summary(self.figures))
         self.calls: list[dict] = []
 
-    def ask(self, label: str, task: str, model: Model | None = None, messages: list[dict] | None = None) -> str:
+    def ask(self, label: str, task: str, model: Model | None = None, messages: list[dict] | None = None,
+            context: str | None = None) -> str:
+        """One call: the source's whole context and the task, or ``context`` (an excerpt) in its place."""
         messages = messages or [{"role": "system", "content": self.system},
-                                {"role": "user", "content": self.context + "\n\n# Your task\n\n" + task}]
+                                {"role": "user", "content": (self.context if context is None else context)
+                                 + "\n\n# Your task\n\n" + task}]
         t = time.time()
+        m = model or self.model
         try:
-            answer = (model or self.model)(messages)
+            answer = m(messages)
         except Exception as e:                              # noqa: BLE001 - one failed call costs its section
             self.calls.append({"label": label, "seconds": round(time.time() - t, 1), "error": str(e)[:500]})
             raise CallFailed(f"{label}: {e}") from e
-        self.calls.append({"label": label, "seconds": round(time.time() - t, 1)})
+        usage = getattr(getattr(m, "last", None), "usage", None) or {}
+        self.calls.append({"label": label, "seconds": round(time.time() - t, 1), **usage})
         (self.work / f"{label}.answer.md").write_text(answer, encoding="utf-8")
         return fences(answer)
+
+    def excerpt(self, sids, before: int = 2, after: int = 1) -> str:
+        """The sentences ``sids`` with their neighbours on the page, in page order: the context of a fix or a
+        completeness call, which needs these sentences and not the whole source."""
+        ix = Builder(self.folder, self.repo).tools.index()
+        pos = {}
+        for page in ix.order:
+            ids = ix.ids(page)
+            for k, sid in enumerate(ids):
+                pos[sid] = (page, k, ids)
+        want: dict[str, None] = {}
+        for sid in sids:
+            if sid not in pos:
+                continue
+            page, k, ids = pos[sid]
+            for x in ids[max(0, k - before):k + after + 1]:
+                want[x] = None
+        order = {sid: n for n, sid in enumerate(pos)}
+        body = "\n".join(f"{x} {ix.get(x)}" for x in sorted(want, key=order.get))
+        return "# Sentences of the source these lines need (with their neighbours)\n\n" + (body or "(none)")
 
     # ---- stage 2: the registry
     def registry(self) -> tuple[str, dict[str, list[str]]]:
@@ -248,13 +484,16 @@ class Run:
         text = self.ask("registry", "List every record of this source as a record line (<kind>/<name> <Label> @<sentence> "
                         "| name=\"...\"; and the other properties the schema marks required for its label, such as a "
                         "Claim's statement or a Variable's scale), nothing else: no other properties, values or links "
-                        "yet. Put each under the section that will describe it, headed by its name:\n" + heads)
+                        "yet, and no SERIES lines. Put each under the section that will describe it, headed by its name:\n" + heads)
         for k in range(self.fix_rounds):
             b = Builder(self.folder, self.repo)
             problems = compile_lines(b, text, self.figures) + missing_required(b, text)
             if not problems:
                 break
-            text = self.fix("registry", text, problems, k + 1)
+            try:
+                text = self.fix("registry", text, problems, k + 1)
+            except CallFailed:
+                break                                   # the lines with problems are dropped at the write
         return text, self.owners(text)
 
     @staticmethod
@@ -280,17 +519,39 @@ class Run:
 
     # ---- stage 4: fixes
     def fix(self, name: str, text: str, problems: list[str], round_: int) -> str:
-        numbered = "\n".join(f"{k:>4}  {line}" for k, line in enumerate(text.splitlines(), 1))
-        return self.ask(f"{name}.fix{round_}", f"Your lines for **{name}** (numbered):\n```\n{numbered}\n```\nThey have "
-                        "these problems, each naming its line:\n" + "\n".join(f"- {p}" for p in problems)
-                        + "\n\nWrite the whole section again, without the line numbers, with every problem fixed. "
-                          "A property 'written twice with two values' was given already (by the registry or another "
-                          "line): keep one value, and leave it out of a line that repeats a record. Where a value is "
-                          "not in the source, leave the line out rather than guess.")
+        """The lines with problems go back with the lines around them; the answer replaces only those lines
+        (``<n>: <line>``, ``<n>:`` to drop it, ``<n>+: <line>`` to add a line after it)."""
+        lines = text.splitlines()
+        bad = sorted({int(m.group(1)) for p in problems for m in [re.match(r"line (\d+):", p)] if m})
+        show = sorted({k for n in bad for k in range(max(1, n - 3), min(len(lines), n + 1) + 1)})
+        if not bad:                                      # problems that name no line: show it all
+            show = list(range(1, len(lines) + 1))
+        numbered, last = [], 0
+        for k in show:
+            if k > last + 1:
+                numbered.append("   ...")
+            numbered.append(f"{k:>4}  {lines[k - 1]}")
+            last = k
+        model = self.fixer
+        cited = re.findall(r"\bS?\d+\.\d+\b", "\n".join(lines[k - 1] for k in show) + "\n" + "\n".join(problems))
+        tables = "\n\n# Its tables\n\n" + tables_text(self.folder) if re.search(r"\btab\w*\d+:", "\n".join(
+            lines[k - 1] for k in show)) else ""
+        answer = self.ask(context=self.excerpt(cited) + tables, label=f"{name}.fix{round_}", task=f"Lines of section **{name}** (numbered; lines not shown are fine):\n"
+                          "```\n" + "\n".join(numbered) + "\n```\nProblems, each naming its line:\n"
+                          + "\n".join(f"- {p}" for p in problems)
+                          + "\n\nAnswer ONLY with replacements, one per line: `<n>: <the corrected line>` replaces line "
+                            "n, `<n>:` with nothing after it drops line n, `<n>+: <line>` adds a line after line n. A "
+                            "record or a USE line that later lines depend on stays (fix it, do not drop it), and a line that only uses a "
+                            "record whose line had a problem is fine once that line is fixed. A property "
+                            "'written twice with two values' was given already: drop the repeat. Where a value is not "
+                            "in the source, drop the line rather than guess. Never repeat a line that has no problem.",
+                          model=model)
+        return splice(text, answer, set(bad) or None)
 
     def compile_all(self, registry: str, texts: dict[str, str]) -> tuple[Builder, dict[str, list[str]]]:
         b = Builder(self.folder, self.repo)
         out = {"registry": compile_lines(b, registry, self.figures)}
+        missing_required(b, registry)                     # names its records lack: their ids' words
         self.made: dict[int, str] = {id(v): "registry" for _, _, v in values_of(b)}
         for name, text in texts.items():                 # each section starts with no current record
             before = set(b.nodes)
@@ -315,9 +576,37 @@ class Run:
             if not bad or k == self.fix_rounds:
                 return problems
             with ThreadPoolExecutor(self.workers) as pool:
-                fixed = pool.map(lambda s: self._tried(self.fix, s, texts[s], problems[s], k + 1), bad)
+                fixed = pool.map(lambda s: self._tried(self.fix, s, texts[s], roots(problems[s]), k + 1), bad)
             texts.update((s, t) for s, t in zip(bad, fixed) if not isinstance(t, CallFailed))
         return problems
+
+    def prune(self, registry: str, texts: dict[str, str]) -> tuple[str, dict[str, str], dict[str, list[str]]]:
+        """Drop each line that still has a problem (as a comment, so the numbering stays), and the lines that fail
+        because of it, until everything compiles: one bad line costs that line, never its section or the source."""
+        dropped: dict[str, list[str]] = {}
+        texts = dict(texts)
+        for _ in range(8):
+            _, problems = self.compile_all(registry, texts)
+            problems = {k: [p for p in v if "(required for a" not in p] for k, v in problems.items()}
+            if not any(problems.values()):
+                break               # a record without a required property is kept: the check names it
+            for name, probs in problems.items():
+                if not probs:
+                    continue
+                src = registry if name == "registry" else texts[name]
+                lines = src.splitlines()
+                nums = {int(m.group(1)) for p in probs for m in [re.match(r"line (\d+):", p)] if m}
+                nums = {n for n in nums if 1 <= n <= len(lines)}
+                for n in sorted(nums):
+                    if not lines[n - 1].lstrip().startswith("#"):
+                        dropped.setdefault(name, []).append(lines[n - 1][:160])
+                        lines[n - 1] = "# dropped: " + lines[n - 1]
+                new = "\n".join(lines)
+                if name == "registry":
+                    registry = new
+                else:
+                    texts[name] = new
+        return registry, texts, dropped
 
     # ---- stage 5: completeness
     def uncited(self, b: Builder) -> list[str]:
@@ -334,8 +623,12 @@ class Run:
                 cited.setdefault(sid, set()).update(nums)
         out = []
         for page in ix.order:
-            for sid in ix.ids(page):
+            if numeric_share(" ".join(ix.get(sid) for sid in ix.ids(page))) >= 0.6:
+                continue                                     # a data sheet: its numbers name no record
+            for sid in ix.ids(page)[:PAGE_CAP]:              # the sentences the curator was shown
                 text = ix.get(sid)
+                if sum(c.isalpha() for c in text) < 0.3 * max(1, len(text.replace(" ", ""))):
+                    continue                                 # a row of a data sheet, not a sentence
                 left = []
                 for _, _, vals in numbers(text):
                     if not any(_near(x, y) for x in vals for y in cited.get(sid, ())):
@@ -356,16 +649,27 @@ class Run:
                           f"{str(n['props'].get('name', ''))[:60]}" for rid, n in b.nodes.items())
 
         def one(gi):
-            return self.ask(f"more{gi + 1}", "The records built so far (id Label | name):\n```\n" + built + "\n```\n"
+            sids = [x.split(" ", 1)[0] for x in groups[gi]]
+            return self.ask(f"more{gi + 1}", model=self.more_model, context=self.excerpt(sids), task="The records built so far (id Label | name):\n```\n" + built + "\n```\n"
                             "These sentences print numbers that no recorded value cites yet:\n" + "\n".join(groups[gi])
                             + "\n\nCompleteness: for each listed number that is a fact of THIS work (a condition, an "
-                            "amount, a composition, a setting, a count, a result), write its lines: `USE <record>` and "
-                            "`.<property> = <value> @<sentence>`, or a new record when none fits. Skip the rest: "
-                            "values of cited work, dates, reference and equation numbers, figure axis text, numbers "
-                            "inside names. Write nothing for a sentence that has no such fact.")
+                            "amount, a purity, a composition, an instrument or measurement setting, a count, a result, "
+                            "a computed quantity), write ONE row, nothing else:\n"
+                            "<sentence> | <built record> | <property> | <key> | <number, low..high, or n ± u> | <unit, or -> | "
+                            "<species/... or var/... it is about, or ->\n"
+                            "e.g. `7.4 | test/fc-cu-300 | faradaic_efficiency | fe_c2h4 | 43 | % | species/c2h4`\n"
+                            "     `2.3 | prep/anneal | conditions | temperature | 450 | °C | -`\n"
+                            "     `11.2 | species/cucl2 | properties | purity | 99.9 | % | -`\n"
+                            "A result goes on the test, characterization or computation that produced it, never on a "
+                            "sample. Keep the sign the sentence prints; a value printed with ± is the value, never the ± alone. A "
+                            "bound (<1 %, above 60 %) or a threshold named in discussion is not a measured value: "
+                            "skip it. Skip values of cited work (unless this source is a review: then a value it reports for a "
+                            "cited study is that study's, on its record), dates, reference "
+                            "and equation numbers, figure axis text, numbers inside names, and sentences with no "
+                            "such fact.")
         with ThreadPoolExecutor(self.workers) as pool:
             got = list(pool.map(lambda gi: self._tried(one, gi), range(len(groups))))
-        return {f"more{gi + 1}": t for gi, t in enumerate(got) if not isinstance(t, CallFailed)}
+        return {f"more{gi + 1}": rows_to_lines(b, t) for gi, t in enumerate(got) if not isinstance(t, CallFailed)}
 
     # ---- stage 6: the checker
     def check_values(self, b: Builder) -> dict[str, list[str]]:
@@ -411,9 +715,12 @@ class Run:
             registry, own = self.registry()
         except CallFailed as e:                          # no registry, nothing to build on
             return self._summary({"failed": {"registry": str(e)}, "left_out": {}, "written": False})
+        registry, extra = split_registry(registry)
         (self.work / "registry.lines").write_text(registry, encoding="utf-8")
         with ThreadPoolExecutor(self.workers) as pool:
             got = dict(zip(SECTIONS, pool.map(lambda s: self._tried(self.section, s, registry, own[s]), SECTIONS)))
+        if extra.strip():
+            got = {"registry_values": extra, **got}
         failed = {s: str(t) for s, t in got.items() if isinstance(t, CallFailed)}
         texts = {s: t for s, t in got.items() if s not in failed}
         problems = self.settle(registry, texts)
@@ -431,13 +738,16 @@ class Run:
                 fixed = pool.map(lambda s: self._tried(self.fix, s, texts[s], flagged[s], "c"), redo)
             texts.update((s, t) for s, t in zip(redo, fixed) if not isinstance(t, CallFailed))
             problems = self.settle(registry, texts, only=set(redo))
-        left_out = {s: problems[s] for s in texts if problems[s]}
-        kept = {s: t for s, t in texts.items() if s not in left_out}
+        registry, texts, dropped = self.prune(registry, texts)
+        left_out = {s: dropped[s] for s, t in texts.items() if s in dropped and not any(
+            x.strip() and not x.lstrip().startswith("#") for x in t.splitlines())}
         for s, t in texts.items():
             (self.work / f"{s}.lines").write_text(t, encoding="utf-8")
-        b, final = self.compile_all(registry, kept)
+        (self.work / "registry.lines").write_text(registry, encoding="utf-8")
+        b, final = self.compile_all(registry, texts)
         nodes, links = b.records()
-        summary: dict = {"failed": failed, "left_out": left_out, "registry_problems": final["registry"],
+        summary: dict = {"failed": failed, "left_out": left_out, "dropped_lines": dropped,
+                         "registry_problems": final["registry"],
                          "records": len(nodes), "links": len(links), "written": False,
                          "raster_panels": {"jobs": len(self.raster_jobs),
                                            "read": sum(1 for r in self.figures.values() for p in r["panels"]
@@ -450,28 +760,39 @@ class Run:
                                               for k, r in self.figures.items()
                                               if r.get("not_read") or any("refused" in p for p in r["panels"])},
                          "value_check": {**getattr(self, "checked", {}), "items": flagged} if self.checker else None}
-        if not any(final.values()) and nodes:
+        if not b.problems and nodes:
             b.write()
             summary["written"] = True
             chk = curate.check(self.folder, self.repo, derive_links=True)
             summary["check_errors"] = chk.get("errors") or []
         return self._summary(summary)
 
+    def tokens(self) -> dict:
+        out: dict = {}
+        for c in self.calls:
+            m = out.setdefault(c.get("model") or "?", {"calls": 0, "prompt": 0, "cached": 0, "completion": 0})
+            m["calls"] += 1
+            for k in ("prompt", "cached", "completion"):
+                m[k] += c.get(k) or 0
+        return out
+
     def _summary(self, summary: dict) -> dict:
+        summary["tokens"] = self.tokens()
         summary["calls"] = self.calls
         (self.work / "summary.json").write_text(json.dumps(summary, indent=1, default=str), encoding="utf-8")
         return summary
 
 
-def curate_folder(folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 2,
+def curate_folder(folder: Path, model: Model, repo: Path | None = None, workers: int = 4, fix_rounds: int = 1,
                   checker: Model | None = None, more_parts: int = 3, figure_reader: Model | None = None,
-                  figure_reads: int = 2, figure_reader_openai: bool = False) -> dict:
+                  figure_reads: int = 2, figure_reader_openai: bool = False, fixer: Model | None = None,
+                  more_model: Model | None = None) -> dict:
     """Curate one folder (see the module docstring); returns the summary also written to work/lines/summary.json.
     ``checker``: the model of the second reading (None: no value check); ``more_parts``: the completeness calls (0:
     none); ``figure_reader``: a vision-capable model that reads the raster panels ``figure_reads`` times each (None:
     only readings already in work/figures/raster/ are used)."""
     return Run(folder, model, repo, workers, fix_rounds, checker, more_parts, figure_reader, figure_reads,
-               figure_reader_openai).run()
+               figure_reader_openai, fixer, more_model).run()
 
 
 # ------------------------------------------------------------------------------------------------ models
@@ -485,7 +806,7 @@ def chat_client(base_url: str, model: str, key: str | None, max_tokens: int = 32
 
     def once(messages: list[dict]) -> str:
         body = json.dumps({"model": model, "messages": messages, "max_tokens": max_tokens, "stream": True,
-                           **(extra or {})}).encode()
+                           "stream_options": {"include_usage": True}, **(extra or {})}).encode()
         req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Accept": "text/event-stream",
                                                  **({"Authorization": f"Bearer {key}"} if key else {})})
         parts, done, finish = [], False, None
@@ -498,7 +819,13 @@ def chat_client(base_url: str, model: str, key: str | None, max_tokens: int = 32
                 if data == "[DONE]":
                     done = True
                     break
-                for choice in json.loads(data).get("choices") or []:
+                chunk = json.loads(data)
+                if chunk.get("usage"):
+                    u = chunk["usage"]
+                    call.last.usage = {"model": model, "prompt": u.get("prompt_tokens"),
+                                       "cached": (u.get("prompt_tokens_details") or {}).get("cached_tokens"),
+                                       "completion": u.get("completion_tokens")}
+                for choice in chunk.get("choices") or []:
                     parts.append((choice.get("delta") or {}).get("content") or "")
                     finish = choice.get("finish_reason") or finish
                     done = done or finish is not None
@@ -511,17 +838,24 @@ def chat_client(base_url: str, model: str, key: str | None, max_tokens: int = 32
         return text
 
     def call(messages: list[dict]) -> str:
-        for k in range(tries):
+        call.last.usage = None
+        k = busy = 0
+        while True:
             try:
                 return once(messages)
             except urllib.error.HTTPError as e:
+                if e.code == 429 and busy < 8:            # too many calls in flight: wait for a slot
+                    busy += 1
+                    time.sleep(15 * busy + random.uniform(0, 10))
+                    continue
                 if e.code < 500 or k == tries - 1:
                     raise RuntimeError(f"{url}: HTTP {e.code}: {e.read()[:300]!r}") from None
             except (ConnectionError, TimeoutError, urllib.error.URLError):
                 if k == tries - 1:
                     raise
-            time.sleep(10 * (k + 1))
-        raise AssertionError("unreachable")
+            k += 1
+            time.sleep(10 * k)
+    call.last = threading.local()                       # the token use of this thread's last call
     return call
 
 
@@ -534,11 +868,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--extra", default="{}", help="JSON fields for the endpoint, such as "
                     "'{\"chat_template_kwargs\": {\"reasoning_effort\": \"low\"}}'")
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--fix-rounds", type=int, default=2)
+    ap.add_argument("--fix-rounds", type=int, default=1)
     ap.add_argument("--checker-model", help="the model that reads every value against its sentence (same endpoint); "
                     "none: no value check")
     ap.add_argument("--checker-extra", default="{}", help="JSON fields for the checker's requests")
     ap.add_argument("--more-parts", type=int, default=3, help="completeness calls (0: none)")
+    ap.add_argument("--fix-model", help="the model that writes the fixes ('checker': the checker model; default: "
+                    "--model)")
+    ap.add_argument("--more-model", help="the model that writes the completeness lines ('checker': the checker "
+                    "model; default: --model)")
     ap.add_argument("--figure-reader-model", help="a vision-capable model that reads raster figure panels (same "
                     "endpoint); none: only readings already written in work/figures/raster/ are used")
     ap.add_argument("--figure-reader-extra", default="{}", help="JSON fields for the figure reader's requests")
@@ -554,11 +892,13 @@ def main(argv: list[str] | None = None) -> int:
     model = client(a.model, a.extra)
     checker = client(a.checker_model, a.checker_extra) if a.checker_model else None
     reader = client(a.figure_reader_model, a.figure_reader_extra) if a.figure_reader_model else None
+    def pick(name):
+        return None if not name else checker if name == "checker" else client(name, a.extra)
     s = curate_folder(a.folder, model, workers=a.workers, fix_rounds=a.fix_rounds, checker=checker,
                       more_parts=a.more_parts, figure_reader=reader, figure_reads=a.figure_reads,
-                      figure_reader_openai=bool(a.base_url))
+                      figure_reader_openai=bool(a.base_url), fixer=pick(a.fix_model), more_model=pick(a.more_model))
     print(json.dumps({k: v for k, v in s.items() if k != "calls"}, indent=1, default=str))
-    return 0 if s["written"] and not s.get("check_errors") and not s["left_out"] and not s["failed"] else 1
+    return 0 if s["written"] and not s.get("check_errors") and not s["failed"] else 1
 
 
 if __name__ == "__main__":

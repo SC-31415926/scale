@@ -40,6 +40,24 @@ reason for a value the source does not report, or a cell of a table of the docum
 its data row from 1, its column by index or by a word of its header; the header's power of ten is applied and
 the cell kept as `as_reported`). `as="..."` gives the value as printed when it is printed differently.
 
+## Figures
+
+The figures read from their drawings are listed in the context by panel, series and point
+(`fig2b:s1.m3 (x, y)`). Record a plotted series with ONE line, never point by point:
+
+```
+var/fe-co Variable @5.2 | name="CO faradaic efficiency"; scale=quantitative; quantity_kind=faradaic_efficiency
+SERIES fig2b:s1 -> test/cu-ca.result_values | variable=var/fe-co; unit=%; x="potential"; x_unit=V vs RHE; name="CO faradaic efficiency"
+SERIES fig2b:s2,s3 -> test/cuzn-ca.result_values | variable=var/fe-co; unit=%; x="potential"; x_unit=V vs RHE; name="CO faradaic efficiency"
+```
+
+Code writes one value per point read: the y in `unit`, the x in the value's definition, the reading as evidence.
+Map each series to the record the caption and legend say it belongs to (the sample, run or condition); a series
+of one record's several quantities goes to that record once per series. A curve (no markers) needs `at=[x, ...]`:
+the x positions the text or the axis ticks name. A per-product quantity (faradaic efficiency, partial current,
+selectivity, yield) names its product: `; target=species/co`. Bars stacked in one column are separate series. Leave out a
+series that is not data (a fit, a guide to the eye, a reference line).
+
 ## What is not a value
 
 The compiler checks the first two; the others are for whoever writes the lines.
@@ -55,3 +73,19 @@ The compiler checks the first two; the others are for whoever writes the lines.
   photocatalysis), not by the kind most sources in a corpus report.
 - **A misread scan.** On a scanned page the text is OCR. Check a value that matters, or that looks out of line
   (a space velocity of 15,000 where the page image prints 75,000), against the page image before writing it.
+
+## Tables
+
+A table listed with cells is written as TABLE lines, never cell by cell: name the data rows (counted from 1 under
+the header), the record of each row (one record per row, in order, or one record for all), the list property, and
+for each column that holds a result (by its `[number]` in the header shown, `[0]` the first) its Variable, with a unit only when the header prints none and `target=` for a
+per-product quantity:
+
+```
+# header: [0] Binder ratio | [1] j CO (mA cm-2) | [2] Voltage (V) | [3] FE CO (%) | [4] Ref
+test/mea-{a,b,c} CatalyticTest @2.11 | name="MEA, binder ratio {1}"
+TABLE tab1:1..3 -> test/mea-{a,b,c}.result_values | 1=var/j-co target=species/co; 2=var/cell-voltage; 3=var/fe-co target=species/co
+```
+
+A row from another work (a literature comparison) goes on a record of that work, or is left out.
+
