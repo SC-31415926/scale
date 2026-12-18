@@ -269,3 +269,49 @@ def test_a_bundles_document_of_an_older_schema_merges_moved_up_and_a_newer_one_i
     assert sorted(p.name for p in (base / "g1/sources").iterdir()) == before
     with pytest.raises(ScaleError, match="not a scale-catal document"):
         pagelab.bundle(base, "g1", "x.zip", json.dumps({"nodes": []}), "", repo=REPO)
+
+
+def test_a_public_copy_is_made_anew_with_the_sources_the_reader_chose(tmp_path, monkeypatch):
+    """Make public: a graph's access is fixed when it is made, so a private graph becomes public as a new copy made by
+    its own steps with only the sources the reader chose; the original is untouched, a table of the reader's own data
+    stays out unless chosen, and the copy's manifest rebuilds it."""
+    base = tmp_path / "lab"
+    pagelab.new(base, "mine", PROJECT, LAB, "institution", "Paper and my data", repo=REPO)
+    st = pagelab.stage(base, "mine", "thermal-tests.csv", b64(X / "thermal-tests.csv"))
+    assert pagelab.table(base, "mine", st["file"], ANSWERS["thermal-tests.csv"], write=True, repo=REPO)["status"] == "added"
+    txt = tmp_path / "paper.txt"
+    txt.write_text("[page 1]\nCO2 methanation over nickel (a synthetic example text). The conversion was 46.2 % at 300 C "
+                   "and 10 bar over Ni-Al2O3, with CH4 the main product in every run of the series.\n")
+    curate.start(tmp_path / "folder", text=txt, repo=REPO)
+    folder = tmp_path / "folder"
+    doc = load_doc(folder / "graph.json" if (folder / "graph.json").is_file() else next(folder.glob("*.graph.json")))
+    assert pagelab.publication(base, "mine", "paper", doc, (folder / "rights.yaml").read_text(), {"file": "paper.txt"},
+                               repo=REPO)["status"] == "merged"
+    before = pagelab.files(base, "mine")
+    steps = json.loads((base / "mine/manifest.json").read_text())["steps"]
+    assert [s["step"] for s in steps] == ["new", "table", "graph"]
+    # the paper alone: a new graph, public, the table's records not in it
+    res = pagelab.public_copy(base, "mine", "mine-public", [2], repo=REPO)
+    assert res["id"] == "mine-public" and res["steps"] == [2] and res["restricted"] == 0
+    assert res["title"] == "Paper and my data (public)"
+    pub = load_doc(base / "mine-public/graph.json")
+    assert pub["graph"]["stewardship"]["access"] == "public"
+    assert any(n["label"] == "Source" for n in pub["nodes"]) and not any(n["label"] == "Dataset" for n in pub["nodes"])
+    man = json.loads((base / "mine-public/manifest.json").read_text())
+    assert [s["step"] for s in man["steps"]] == ["new", "graph"] and "--access public" in man["steps"][0]["command"]
+    assert man["steps"][1]["publication"]["curated"]["file"] == "paper.txt"
+    assert not (base / "mine-public/sources/thermal-tests.csv").exists()
+    assert _rebuild(tmp_path, base, "mine-public", monkeypatch) == (base / "mine-public/graph.json").read_bytes()
+    # the original is untouched; still private
+    assert pagelab.files(base, "mine") == before
+    assert load_doc(base / "mine/graph.json")["graph"]["stewardship"]["access"] == "institution"
+    # the table too, when the reader chooses it
+    both = pagelab.public_copy(base, "mine", "mine-all", [1, 2], title="Everything", repo=REPO)
+    assert both["title"] == "Everything" and any(n["label"] == "Dataset" for n in load_doc(base / "mine-all/graph.json")["nodes"])
+    # refused, with nothing made: no step, a step out of range, the same id
+    for bad, msg in (([], "at least one"), ([7], "steps 1 to 2"), ([0], "steps 1 to 2")):
+        with pytest.raises(ScaleError, match=msg):
+            pagelab.public_copy(base, "mine", "nope", bad, repo=REPO)
+    with pytest.raises(ScaleError, match="another id"):
+        pagelab.public_copy(base, "mine", "mine", [2], repo=REPO)
+    assert not (base / "nope").exists()

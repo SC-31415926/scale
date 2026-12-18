@@ -574,6 +574,9 @@ export function addSource(env) {
           ${[["institution", "Private: your lab only (access institution)"], ["project", "Team: the project's members (access project)"], ["consortium", "Consortium: the institutions of the graph's projects (access consortium)"], ["public", "Public: anyone may read it (access public; only for data you may publish)"]]
             .map(([v, t]) => `<option value="${v}"${v === "institution" ? " selected" : ""}>${t}</option>`).join("")}</select></label>
         <p class="gx-subtle">Who may read the graph once you share it; in this browser it is yours alone.</p>
+        <p class="gx-add-hint gx-subtle" id="add-access-hint"><b>To contribute it to catal-commons later, choose Public:</b>
+          only a public graph can be contributed. A private graph can still be made public later, as a new copy with
+          the sources you choose (<i>Make public…</i> on its card).</p>
       </div></fieldset>`;
   }
   function wireInto(onChange = () => {}) {
@@ -900,6 +903,61 @@ export function addSource(env) {
   }
   // more files for the dialog (the Curate dialog hands its files here)
   function take(files) { open(); if (B.done) { B.done = false; reset(); } addFiles(files); }
+  // Make public: a graph's access is fixed when it is made, so a private graph is made public as a new copy, by the
+  // steps of its manifest, with the sources the reader ticks (pagelab.public_copy); the private graph stays as it is.
+  // Papers are ticked first (a published paper states public facts; its quotes are withheld when contributed); a table
+  // or a merged graph is the reader's own data until they say otherwise.
+  function stepChoice(s, i) {
+    const file = String(s.file || "").split("/").pop();
+    if (s.step === "graph" && s.publication) return { i, on: true, what: "Paper", name: s.publication.curated?.file || file,
+      note: "a published paper: its findings and values; its quotes are withheld when you contribute it" };
+    if (s.step === "graph" && s.bundle) return { i, on: false, what: "Bundle", name: s.bundle.file || s.bundle.name || file,
+      note: "tick it only if everything in it may be public" };
+    if (s.step === "graph") return { i, on: false, what: "Graph file", name: file, note: "tick it only if everything in it may be public" };
+    if (s.step === "table") return { i, on: false, what: "Data file", name: file + (s.read?.sheet ? ` (sheet ${s.read.sheet})` : ""),
+      note: "your data: it stays private unless you may publish it" };
+    return null;
+  }
+  function makePublic(id) {
+    const l = labs.get(id), d = $("public-dialog");
+    if (!l || !d) return;
+    const choices = (l.manifest?.steps || []).map(stepChoice).filter(Boolean);
+    $("public-from").textContent = l.entry.title;
+    $("public-name").value = `${l.entry.title} (public)`;
+    $("public-err").hidden = true;
+    $("public-steps").innerHTML = choices.length ? choices.map((c) => `<label class="gx-check"><input type="checkbox" data-step="${c.i}"${c.on ? " checked" : ""}>
+        <span><b>${esc(c.what)}:</b> ${esc(c.name)}<span class="gx-subtle">${esc(c.note)}</span></span></label>`).join("")
+      : `<p class="gx-subtle">This graph holds no source yet.</p>`;
+    const sync = () => { $("public-go").disabled = !d.querySelector("[data-step]:checked"); };
+    d.querySelectorAll("[data-step]").forEach((b) => (b.onchange = sync));
+    sync();
+    $("public-go").textContent = "Make the public copy";
+    $("public-go").onclick = async () => {
+      const steps = [...d.querySelectorAll("[data-step]:checked")].map((b) => Number(b.dataset.step));
+      const title = $("public-name").value.trim() || `${l.entry.title} (public)`;
+      $("public-go").disabled = true;
+      $("public-go").textContent = "Making the copy…";
+      $("public-err").hidden = true;
+      try {
+        const nid = labId(title);
+        const r = await lab("public_copy", { gid: id, new_gid: nid, steps, title });
+        const c = { id: nid, entry: { id: nid, title: r.title || title, from: "lab" }, saved: false, kept: false, savedSha: "" };
+        labs.set(nid, c);
+        await refresh(c);
+        d.close();
+        await env.showLab(c, "graph");
+        env.status(`Made ${c.entry.title}: public, ${r.nodes} records from ${steps.length} ${steps.length === 1 ? "source" : "sources"}; `
+          + (r.restricted ? `${r.restricted} records keep their own non-public access, so it cannot be contributed as it is.`
+            : `${l.entry.title} stays private. Download the copy to keep it; Contribute is on its card.`));
+      } catch (e) {
+        $("public-err").textContent = e.message || String(e);
+        $("public-err").hidden = false;
+        $("public-go").textContent = "Make the public copy";
+        sync();
+      }
+    };
+    d.showModal();
+  }
   // its pull request to catal-commons, kept with the working copy (the row's label then links it)
   async function contributed(id, url) {
     const l = labs.get(id);
@@ -907,5 +965,5 @@ export function addSource(env) {
     l.prUrl = url;
     await refresh(l, { saved: l.saved });
   }
-  return { open, take, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, labs };
+  return { open, take, makePublic, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, labs };
 }

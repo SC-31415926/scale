@@ -305,6 +305,20 @@
     <menu><button class="gx-btn" value="cancel">Close</button><button type="button" class="gx-btn gx-btn-primary" id="board-curate">Add a source</button></menu>
   </form>
 </dialog>
+<dialog class="gx-dialog gx-public" id="public-dialog" aria-labelledby="public-title">
+  <form method="dialog">
+    <h2 id="public-title">Make public</h2>
+    <p class="gx-muted">A graph's access is set when it is made, so this makes a <b>new public copy</b> from the sources
+      you choose, by the same steps that made <b id="public-from"></b>, which stays private as it is.</p>
+    <p class="gx-add-privacy">Public: anyone may read the copy once you share or contribute it. Choose only what you may
+      publish: a published paper's findings and values are public facts (its quotes are withheld when you contribute it);
+      your own unpublished data usually are not.</p>
+    <fieldset class="gx-public-steps"><legend>Sources in the public copy</legend><div id="public-steps"></div></fieldset>
+    <label class="gx-public-name">Title of the copy <input type="text" id="public-name"></label>
+    <p class="gx-card-warn" id="public-err" role="alert" hidden></p>
+    <menu><button class="gx-btn" value="cancel">Cancel</button><button type="button" class="gx-btn gx-btn-primary" id="public-go">Make the public copy</button></menu>
+  </form>
+</dialog>
 <script type="module" src="explorer.js"></script>
 </body>
 </html>

@@ -340,6 +340,75 @@ def bundle(base: str | Path, gid: str, name: str, text: str, rights_yaml: str | 
     return res
 
 
+def public_copy(base: str | Path, gid: str, new_gid: str, steps: list[int], title: str | None = None,
+                repo: Path | None = None) -> dict:
+    """A public copy of a private graph: a new private graph whose access is public, made by the same steps as the
+    original (its manifest's) with only the sources the reader chose (``steps``: indexes into the manifest's steps,
+    after its first, ``new``). A graph's access is fixed when it is made, so the copy is made anew rather than the
+    original changed; the original is never touched, and the copy's manifest rebuilds it on the command line.
+
+    What may be public is the reader's choice, source by source: a published paper's records state public facts (its
+    quotes are withheld when it is contributed, by its rights), while a table of the reader's own data usually may not
+    be published. A step that needs another left out (a table linked to a paper by --from-source) fails, and then
+    nothing is made. ``restricted`` counts the records whose own stewardship still keeps them from the public (a
+    graph merged with its own); the explorer's Contribute refuses a graph that holds any."""
+    from datetime import date
+    repo = Path(repo) if repo else find_repo_root()
+    src = _root(base, gid)
+    if not (src / GRAPH).is_file():
+        _fail(f"no private graph {gid}")
+    if new_gid == gid:
+        _fail("the public copy is a new private graph: give it another id")
+    all_steps = _manifest(src).get("steps") or []
+    if not all_steps or all_steps[0].get("step") != "new":
+        _fail(f"{gid}: its manifest does not say how it was made, so no copy can be made from it")
+    chosen = sorted({int(i) for i in steps or []})
+    if not chosen:
+        _fail("choose at least one source for the public copy")
+    if chosen[0] < 1 or chosen[-1] >= len(all_steps):
+        _fail(f"{gid} has steps 1 to {len(all_steps) - 1}")
+    head = load_doc(src / GRAPH).get("graph") or {}
+    st = head.get("stewardship") or {}
+    project, contributor = st.get("project"), (st.get("contributed_by") or [None])[0]
+    if not project or not contributor:
+        _fail(f"{gid}: its header names no project or contributing lab, which the copy keeps")
+    new(base, new_gid, project, contributor, "public", title or f"{head.get('title') or gid} (public)", repo=repo)
+    dst = _root(base, new_gid)
+    try:
+        for i in chosen:
+            s = all_steps[i]
+            rel = s.get("file")
+            if not rel or not (src / rel).is_file():
+                _fail(f"step {i} ({s.get('step')}) names no file the private graph holds")
+            # the files the step reads: the source file, and for a paper or a bundle its folder (its rights.yaml)
+            folder = Path(rel).parent if s.get("step") == "graph" and Path(rel).parent != Path(SOURCES) else None
+            for p in ([src / folder] if folder else [src / rel]):
+                to = dst / p.relative_to(src)
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(p, to, dirs_exist_ok=True) if p.is_dir() else shutil.copy2(p, to)
+            if s.get("step") == "table":
+                res = table(base, new_gid, rel, (s.get("read") or {}).get("options") or {}, write=True, repo=repo)
+                ok = res.get("status") == "added"
+            elif s.get("step") == "graph":
+                extra = {k: v for k, v in s.items() if k in ("publication", "bundle", "rights")}
+                res = graph(base, new_gid, rel, write=True, repo=repo, step=extra)
+                ok = res.get("status") in ("merged", "unchanged")
+            else:
+                _fail(f"step {i} is a {s.get('step')!r} step, which a copy cannot repeat")
+            if not ok:
+                _fail(f"{rel} did not go into the public copy: {res.get('status')}"
+                      + (f" ({'; '.join(map(str, res.get('problems') or []))})" if res.get("problems") else ""))
+    except ScaleError as exc:
+        shutil.rmtree(dst, ignore_errors=True)       # nothing of a copy that failed stays
+        raise ScaleError(f"no public copy was made: {exc}") from None
+    doc = load_doc(dst / GRAPH)
+    seen = pgraph.filter_for(doc, [], date.today().isoformat())
+    restricted = (len(doc["nodes"]) + len(doc["links"])) - (len(seen["nodes"]) + len(seen["links"]))
+    return {"id": new_gid, "from": gid, "steps": chosen, "title": (doc.get("graph") or {}).get("title"),
+            "nodes": len(doc["nodes"]), "links": len(doc["links"]), "restricted": restricted,
+            "manifest": _manifest(dst)}
+
+
 def sources_of(base: str | Path, gid: str) -> list[dict]:
     """The publications (Source records) the private graph holds, which a table may be linked to (--from-source)."""
     doc = load_doc(_root(base, gid) / GRAPH)
@@ -383,4 +452,4 @@ def verify(base: str | Path, gid: str) -> dict:
     return _verify(load_doc(root / GRAPH), files={}, base=root)
 
 
-__all__ = ["new", "detect", "drop", "stage", "unstage", "table", "graph", "publication", "sources_of", "files", "restore", "verify", "safe_name"]
+__all__ = ["new", "detect", "drop", "stage", "unstage", "table", "graph", "publication", "public_copy", "sources_of", "files", "restore", "verify", "safe_name"]

@@ -1095,6 +1095,7 @@ function renderGraphs() {
   });
   wireContrib();
   $("graphs").querySelectorAll("[data-download]").forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); addUI.download(b.dataset.download); }));
+  $("graphs").querySelectorAll("[data-make-public]").forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); addUI.makePublic(b.dataset.makePublic); }));
   const gs = $("graph-show");
   if (gs) gs.onclick = (ev) => { ev.preventDefault(); showGraph(); };
   wireWindow();
@@ -1121,7 +1122,10 @@ function details() {
     ["Type", `<a href="#" id="graph-show" title="Show the graph on the canvas">Knowledge graph</a>${G.base ? "" : ` <span class="gx-subtle">(shown)</span>`}${synthetic(e) ? ` <span class="gx-warn" title="made up to show the format, not evidence about the world">synthetic example</span>` : ""}`],
     ["Size", `${B.doc.nodes.length.toLocaleString()} nodes · ${B.doc.links.length.toLocaleString()} rels · ${B.props.toLocaleString()} props`],
     g.version ? ["Release", esc(g.version)] : null,
-    ["Visibility", visibilityText(e)],
+    // a private graph made here: only a public graph can be contributed, so Make public… makes a public copy of the
+    // sources the reader chooses (Add a source's makePublic); this one stays as it is
+    ["Visibility", visibilityText(e) + (L && accessKey(e) !== "public" ? ` · <a href="#" data-make-public="${esc(L.id)}"
+      title="Only a public graph can be contributed to catal-commons. Make a public copy of this graph with the sources you choose; this one stays private">Make public…</a>` : "")],
     g.created || g.date ? ["Created", esc(g.created || g.date)] : null,
     e.windowed ? null : ["Checksum", B.sha ? `<span class="gx-sha" title="sha256 ${esc(B.sha)}">${esc(B.sha.slice(0, 12))}…</span>` : "…"],
     ...windowRows(e),

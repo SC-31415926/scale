@@ -437,7 +437,7 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 /* example questions under the empty question box */
 .gx-search { position: relative; }
 .gx-examples { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30; background: var(--bg);
-  border: 1px solid var(--line, #ddd); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); padding: 6px;
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); padding: 6px;
   max-height: 60vh; overflow-y: auto; }
 .gx-examples-head { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #777); padding: 4px 8px; }
 .gx-example { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; text-align: left;
@@ -612,3 +612,12 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-graph-scope.is-unsaved { position: relative; padding-right: 13px; }
 .gx-graph-scope .gx-badge-unsaved { position: absolute; right: 4px; top: 50%; width: 6px; height: 6px; margin-top: -3px; padding: 0;
   border-radius: 50%; background: var(--select); box-shadow: 0 0 0 1.5px var(--bg); }
+
+/* Make public: a private graph's public copy, from the sources the reader chooses */
+.gx-public { width: min(640px, 94vw); }
+.gx-public-steps { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+.gx-public-steps .gx-check { align-items: flex-start; margin: 6px 0; }
+.gx-public-steps .gx-subtle { display: block; }
+.gx-public-name { display: flex; flex-direction: column; gap: 4px; }
+.gx-public-name input { width: 100%; box-sizing: border-box; }
+.gx-add-hint { margin: 6px 0 0; }
