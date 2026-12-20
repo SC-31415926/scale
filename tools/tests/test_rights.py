@@ -191,7 +191,9 @@ def test_committed_documents_are_public_and_respect_the_cap(tmp_path):
     assert rights.access_problems(REPO) == [] and len(rights.committed_documents(REPO)) > 30
     res = rights.copyright_check(REPO)
     assert res["ok"], res["problems"]
-    assert [d["document"] for d in res["documents"]] == ["domain/tests/fixtures/invalid/research-data-without-stewardship.json",
+    # a contribution's pull request adds graphs/catal-commons/incoming/<name>.json, which the checks hold to no quote
+    # kept (test_a_contribution_waiting_in_incoming_...); the intake folds it in and empties incoming/
+    assert [d["document"] for d in res["documents"] if "/incoming/" not in d["document"]] == ["domain/tests/fixtures/invalid/research-data-without-stewardship.json",
                                                      "graphs/catal-commons", "graphs/methanol-synthesis-pre1966",   # graphs kept as parts
                                                      "tools/tests/fixtures/review-quality/uq.clean.graph.json",   # quotes table cells
                                                      "tools/tests/fixtures/review-quality/uq.digit-slip.counterexample.json",
