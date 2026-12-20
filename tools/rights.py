@@ -43,7 +43,7 @@ import html
 import json
 import re
 import unicodedata
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import layout
 from .util import ScaleError, load_doc, load_yaml, match_text
@@ -448,6 +448,23 @@ def copyright_check(repo: str | Path) -> dict:
     return {"documents": rows, "problems": problems, "ok": not problems}
 
 
+# A source of a contribution waiting in incoming/: in copyright, no quote kept (every quote withheld, as the graph
+# explorer's Contribute does and the commons intake requires), whatever the folder's own limits.
+INTAKE_RIGHTS = {"class": "in_copyright", "licence": "not verified", "quote_chars": 0, "source_chars": 0,
+                 "basis": "a contribution waiting to be folded in: its source's licence was not verified"}
+
+
+def awaiting_intake(rel: str, rights_rel: str | None) -> bool:
+    """Whether ``rel`` is a contribution waiting in the ``incoming/`` folder of the graph its rights file covers
+    (graphs/catal-commons/incoming/<name>.json). Its source has no rights entry yet, and its contributor may not add
+    one: the commons intake records the entry when it folds the graph in. Until then each source it names is held to
+    what the intake applies (``INTAKE_RIGHTS``): in copyright, no quote kept."""
+    if not rights_rel:
+        return False
+    p = PurePosixPath(rel)
+    return p.parent.name == "incoming" and p.parent.parent == PurePosixPath(rights_rel).parent
+
+
 def doc_copyright_problems(doc: dict, rel: str, rights: dict[str, dict] | None,
                            rights_rel: str | None) -> tuple[dict | None, list[str]]:
     """:func:`copyright_check` for one document (``rel``) under the entries of the rights file that covers it
@@ -458,6 +475,8 @@ def doc_copyright_problems(doc: dict, rel: str, rights: dict[str, dict] | None,
     if rights is None:
         return None, [f"{rel}: research data without a {RIGHTS_FILE} in its folder or above"]
     rep = report(doc, rights)
+    if awaiting_intake(rel, rights_rel) and rep["unlisted"]:
+        rep = report(doc, {**{s: INTAKE_RIGHTS for s in rep["unlisted"]}, **rights})
     problems = [f"{rel}: {v}" for v in rep["violations"]]
     problems += [f"{rel}: source {s} has no entry in {rights_rel}" for s in rep["unlisted"]]
     return {"document": rel, "rights": rights_rel, "sources": len(rep["sources"]),

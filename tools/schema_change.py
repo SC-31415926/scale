@@ -469,11 +469,26 @@ def bump(repo: Path, base: str = DEFAULT_BASE, note: str | None = None) -> dict:
     _rewrite_prose(repo, new)
     _record_digest(repo, ver, new, pgraph.spec_sha256(pgraph.load_spec(man)))
     repinned = _repin(repo, added_documents(repo, c["merge_base"]), ver, new)
+    commons = _commons_to(repo, ver, new) if c["tier"] < 3 else None
     return {**{k: c[k] for k in ("base_version", "kind", "tier", "diff")}, "version": new,
             "frozen": [p.relative_to(repo).as_posix() for p in (frozen_kernel, frozen_man, frozen_dir)],
-            "step": f"{ver} -> {new}", "repinned": repinned,
-            "next": ("register the rewrite rule in tools/pgraph_migrate.py STEP_RULES (a breaking change), "
-                     if c["tier"] == 3 else "") + "add tests for what was added, and a changelog fragment"}
+            "step": f"{ver} -> {new}", "repinned": repinned, "commons": commons,
+            "next": ("register the rewrite rule in tools/pgraph_migrate.py STEP_RULES (a breaking change), then "
+                     f"`scale graph upgrade {layout.COMMONS} --write`, " if c["tier"] == 3 else "")
+            + "add tests for what was added, and a changelog fragment"}
+
+
+def _commons_to(repo: Path, ver: str, new: str) -> list[str] | None:
+    """Move catal-commons from ``ver`` to ``new`` so that a contribution the graph explorer makes under the new schema
+    still folds into it (the intake folds a graph only into a folder at its version or newer). Only for a change that
+    preserves meaning, whose step raises the pinned version and nothing else (``pgraph_migrate``): every part of the
+    folder is repinned, ids and records untouched. A breaking change's rewrite rule is registered after the bump, and
+    the commons is upgraded then (``scale graph upgrade``). The parts repinned, or None when there is no commons."""
+    folder = Path(repo) / layout.COMMONS
+    if not (folder / "header.json").is_file():
+        return None
+    parts = [folder / "header.json", folder / "shared.json", *sorted((folder / "sources").glob("*.json"))]
+    return _repin(repo, [p.relative_to(repo).as_posix() for p in parts if p.is_file()], ver, new)
 
 
 # ------------------------------------------------------------------------------------------ check

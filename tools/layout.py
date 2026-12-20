@@ -78,6 +78,7 @@ SOURCE_REPORT = "work/curation.json"             # the curator's report (curate-
 DOMAIN_COMPETENCY = "competency"
 DOMAIN_EXAMPLES = "examples"
 GRAPHS = "graphs"                                 # the graphs SCALE curates and shares, and bundle definitions (not packaged)
+COMMONS = f"{GRAPHS}/catal-commons"               # the graph contributions fold into: kept at the current schema version
 SCHEMA_NAME = "scale-catal"                      # the name documents pin (graph.schema) from 0.2.0 on
 LEGACY_SCHEMA_NAME = "scale-graph"               # the name of the same schema in 0.1.0 (frozen copies and documents keep it)
 DOMAIN_GRAPH_MANIFEST = "graph/scale-catal.yaml"  # a domain's schema manifest (DOMAIN.yaml graph.manifest)

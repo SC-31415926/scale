@@ -982,8 +982,10 @@ class IntakeGitHub(FakeGitHub):
 
 
 def contributed_graph(tmp_path):
-    """A one-source graph curated at catal-commons' version, which stays behind the head after a schema bump until a
-    person migrates the folder (test_version_bump runs this test in a bumped copy)."""
+    """A one-source graph curated at catal-commons' version, as the graph explorer curates one (its manifest's
+    commons_schema_version). The commons pins the current schema (test_graphs; `scale schema bump` moves it), so this is
+    also the version a graph curated elsewhere with the current tools pins (test_version_bump runs this test in a
+    bumped copy)."""
     commons = load_doc(REPO / "graphs" / "catal-commons" / "header.json")["graph"]["schema_version"]
     (tmp_path / "paper.txt").write_text(TEXT, encoding="utf-8")
     w, res = tmp_path / "w", curate.start(tmp_path / "w", text=tmp_path / "paper.txt", version=commons, repo=REPO)

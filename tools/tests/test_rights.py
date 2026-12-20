@@ -22,7 +22,7 @@ TEXT = ("The zinc oxide catalyst was pressed into pellets and reduced in hydroge
 def _doc(quotes):
     """A research-data document whose test node carries one evidence item per (source, quote, quantitative)."""
     nodes = [{"id": s, "label": "Source", "props": {"name": s, "kind": "article", "title": s, "year": 2026, "origin": "curated"}}
-             for s in (PAPER, BOOK, OPEN)]
+             for s in sorted((PAPER, BOOK, OPEN))]
     for i, (src, q, quant) in enumerate(quotes):
         props = {"name": f"claim {i}", "statement": "invented", "claim_kind": "finding", "origin": "reported",
                  "evidence": [{"source": src, "locator": f"p. {i + 1}", "kind": "text", "quote": q, "id": f"e{i}"}]}
@@ -235,6 +235,33 @@ def test_committed_documents_are_public_and_respect_the_cap(tmp_path):
     (repo / "x/rights.yaml").write_text(dump_yaml({"sources": {}}))
     assert rights.copyright_check(repo)["problems"] == [
         "x/project.json: source ex:exmpl/thermo/source/invented-paper has no entry in x/rights.yaml"]
+
+
+def test_a_contribution_waiting_in_incoming_needs_no_rights_entry_but_keeps_no_quote(tmp_path):
+    """The graph explorer's Contribute opens a pull request that adds graphs/catal-commons/incoming/<name>.json and
+    nothing else (the intake refuses any other file, rights.yaml included): its source has no rights entry until the
+    intake folds it in. The checks on that pull request hold its source to what the intake applies, in copyright with
+    no quote kept, whatever the folder's limits: a graph whose quotes are withheld passes, one quoting even a few
+    words of its source does not."""
+    repo = tmp_path / "repo"
+    (repo / "g/incoming").mkdir(parents=True)
+    (repo / "g/rights.yaml").write_text(dump_yaml({"sources": {}}))         # no limits: the default caps elsewhere
+    doc = _doc([(PAPER, TEXT[0:40], True)])                                # 40 characters: within the default caps
+    held = rights.cap(doc, {PAPER: rights.INTAKE_RIGHTS})[0]
+    assert rights.report(held, {})["sources"][PAPER]["quoted_items"] == 0
+    write_canonical(repo / "g/incoming/paper.json", held)
+    assert rights.copyright_check(repo)["problems"] == []
+    write_canonical(repo / "g/incoming/paper.json", doc)                   # the source's words kept: refused
+    assert rights.copyright_check(repo)["problems"] == [
+        f"g/incoming/paper.json: {PAPER}: 1 quoted texts longer than 0 characters (longest 40)",
+        f"g/incoming/paper.json: {PAPER}: 40 distinct quoted characters; the cap is 0"]
+    (repo / "g/incoming/paper.json").unlink()
+    write_canonical(repo / "g/other/paper.json", held)                     # anywhere else an entry is still needed
+    assert rights.copyright_check(repo)["problems"] == [
+        f"g/other/paper.json: source {s} has no entry in g/rights.yaml" for s in sorted((PAPER, BOOK, OPEN))]
+    assert rights.awaiting_intake("graphs/catal-commons/incoming/x.json", "graphs/catal-commons/rights.yaml")
+    assert not rights.awaiting_intake("g/incoming/paper.json", "rights.yaml")
+    assert not rights.awaiting_intake("g/incoming/deeper/paper.json", "g/rights.yaml")
 
 
 def test_mixed_documents_are_held_to_the_cap_and_synthetic_examples_are_not(tmp_path, capsys):

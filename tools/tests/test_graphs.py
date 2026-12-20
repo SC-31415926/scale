@@ -34,6 +34,17 @@ def test_every_graph_has_one_layout(folder):
     assert isinstance(load_yaml(folder / "contributors.yaml").get("contributions"), list)
 
 
+def test_catal_commons_pins_the_current_schema_version():
+    """The graph explorer makes a contribution under the current schema, and the intake folds a graph only into a
+    folder at its version or a newer one (commons.contribute): a commons left at an older version refuses every new
+    contribution. So the commons moves with the schema: `scale schema bump` upgrades it for an additive change; after
+    a breaking change's migration rule, `scale graph upgrade graphs/catal-commons --write`."""
+    head = str(load_yaml(REPO / layout.DOMAIN / "graph" / "scale-catal.yaml")["version"])
+    pinned = load_doc(REPO / layout.COMMONS / "header.json")["graph"]["schema_version"]
+    assert pinned == head, (f"catal-commons pins {pinned}, the schema is {head}: run "
+                            "`scale graph upgrade graphs/catal-commons --write`")
+
+
 @pytest.mark.parametrize("folder", FOLDERS, ids=lambda f: f.name)
 def test_every_graph_builds_validates_and_respects_each_sources_rights(folder):
     for f in ("rights.yaml", "stewardship.yaml", "README.md"):
