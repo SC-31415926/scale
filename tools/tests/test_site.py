@@ -951,6 +951,11 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     html = (REPO / "site/index.html").read_text(encoding="utf-8")
     worker = (REPO / "site/worker.js").read_text(encoding="utf-8")
     assert "To contribute it to catal-commons later, choose Public:" in add and "Make public…" in add
+    # a new graph's project and lab are folded under Advanced, with defaults used when left alone or emptied; Team
+    # and Consortium, which those ids define, open it
+    assert '<details class="gx-add-advanced" id="add-advanced">' in add and "Contribute leaves them out" in add
+    assert '$("add-project").value.trim() || DEFAULT_PROJECT' in add and '$("add-contributor").value.trim() || DEFAULT_LAB' in add
+    assert '["project", "consortium"].includes(acc.value)) adv.open = true' in add
     assert 'lab("public_copy", { gid: id, new_gid: nid, steps, title })' in add and '"public_copy"' in worker
     assert 'what: "Paper"' in add and 'i, on: true, what: "Paper"' in add and 'on: false, what: "Data file"' in add
     assert 'id="public-dialog"' in html and 'id="public-steps"' in html and "new public copy" in html

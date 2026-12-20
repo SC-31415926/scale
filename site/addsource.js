@@ -558,6 +558,8 @@ export function addSource(env) {
   }
 
   // the graph a source goes into: a private graph of this page, or a new one (its stewardship: never public by default)
+  // who a new private graph belongs to: these defaults unless the reader opens Advanced and changes them
+  const DEFAULT_PROJECT = "lab:project/my-project", DEFAULT_LAB = "lab:org/my-lab";
   function intoForm(defaultTitle) {
     const mine = [...labs.values()];
     const last = mine.length ? mine[mine.length - 1].id : "";
@@ -566,10 +568,6 @@ export function addSource(env) {
         <option value=""${mine.length ? "" : " selected"}>A new local graph</option></select>
       <div class="gx-add-new" id="add-new"${mine.length ? " hidden" : ""}>
         <label>Title <input type="text" id="add-title-in" value="${esc(defaultTitle)}"></label>
-        <div class="gx-add-two">
-          <label>Project <input type="text" id="add-project" value="${esc(prefs.project || "lab:project/my-project")}" title="An id with a prefix: lab:project/…"></label>
-          <label>Your lab <input type="text" id="add-contributor" value="${esc(prefs.contributor || "lab:org/my-lab")}" title="Your institution's id with a prefix: lab:org/…"></label>
-        </div>
         <label>Who may read it (access) <select id="add-access">
           ${[["institution", "Private: your lab only (access institution)"], ["project", "Team: the project's members (access project)"], ["consortium", "Consortium: the institutions of the graph's projects (access consortium)"], ["public", "Public: anyone may read it (access public; only for data you may publish)"]]
             .map(([v, t]) => `<option value="${v}"${v === "institution" ? " selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -577,17 +575,29 @@ export function addSource(env) {
         <p class="gx-add-hint gx-subtle" id="add-access-hint"><b>To contribute it to catal-commons later, choose Public:</b>
           only a public graph can be contributed. A private graph can still be made public later, as a new copy with
           the sources you choose (<i>Make public…</i> on its card).</p>
+        <details class="gx-add-advanced" id="add-advanced">
+          <summary>Advanced: project and lab</summary>
+          <p class="gx-subtle">Who the graph belongs to: Private access means your lab's members, Team the project's.
+            They stay in this browser and in your download; Contribute leaves them out, so catal-commons never holds them.
+            Leave the defaults unless you share the graph with a team.</p>
+          <div class="gx-add-two">
+            <label>Project <input type="text" id="add-project" value="${esc(prefs.project || DEFAULT_PROJECT)}" placeholder="${DEFAULT_PROJECT}" title="An id with a prefix: lab:project/…"></label>
+            <label>Your lab <input type="text" id="add-contributor" value="${esc(prefs.contributor || DEFAULT_LAB)}" placeholder="${DEFAULT_LAB}" title="Your institution's id with a prefix: lab:org/…"></label>
+          </div>
+        </details>
       </div></fieldset>`;
   }
   function wireInto(onChange = () => {}) {
     const sel = $("add-into");
     sel.onchange = () => { $("add-new").hidden = !!sel.value; onChange(); };
+    const acc = $("add-access"), adv = $("add-advanced");     // Team and Consortium are defined by these ids: shown
+    if (acc && adv) acc.addEventListener("change", () => { if (["project", "consortium"].includes(acc.value)) adv.open = true; });
   }
   function chosen() {                               // the form's choice: a private graph's id, or a new one's settings
     const id = $("add-into")?.value;
     if (id) return { id };
-    return { new: { title: $("add-title-in").value.trim() || "My private graph", project: $("add-project").value.trim(),
-      contributor: $("add-contributor").value.trim(), access: $("add-access").value } };
+    return { new: { title: $("add-title-in").value.trim() || "My private graph", project: $("add-project").value.trim() || DEFAULT_PROJECT,
+      contributor: $("add-contributor").value.trim() || DEFAULT_LAB, access: $("add-access").value } };
   }
   async function target(c = chosen()) {             // the chosen private graph, made now if it is new
     return c.id ? labs.get(c.id) : create(c.new);

@@ -547,6 +547,9 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-add-step { margin-top: 12px; font-size: 12.5px; overflow: auto; }
 .gx-add-step fieldset { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; margin: 10px 0 0; }
 .gx-add-step legend { padding: 0 4px; color: var(--muted); font-size: 12px; }
+.gx-add-advanced { margin-top: 6px; }
+.gx-add-advanced > summary { cursor: pointer; font-size: 0.9em; color: var(--muted); }
+.gx-add-advanced[open] > summary { margin-bottom: 4px; }
 .gx-add-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
 .gx-add-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .gx-add-head select { display: inline-block; width: auto; max-width: 100%; margin: 0 0 0 6px; }
