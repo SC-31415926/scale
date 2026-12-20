@@ -396,8 +396,10 @@ def _repin(repo: Path, rels: list[str], ver: str, new: str) -> list[str]:
     for rel in _documents_pinning(repo, rels, ver):
         f = Path(repo) / rel
         text = f.read_text(encoding="utf-8")
-        f.write_text(PIN.sub(lambda m: m.group(0).replace(ver, new) if m["v"] == ver else m.group(0), text),
-                     encoding="utf-8")
+        tmp = f.with_name(f".{f.name}.repin")          # a new file put in place: a hard link to it (a copy of the
+        tmp.write_text(PIN.sub(lambda m: m.group(0).replace(ver, new) if m["v"] == ver else m.group(0), text),
+                       encoding="utf-8")                # repository links large files) keeps the original's text
+        os.replace(tmp, f)
         out.append(rel)
     return out
 

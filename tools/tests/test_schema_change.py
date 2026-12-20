@@ -186,8 +186,10 @@ def test_bump_upgrades_catal_commons_so_new_contributions_still_fold_in(repo):
     commons = repo / layout.COMMONS
     (commons / "sources").mkdir(parents=True)
     one = sorted((src / "sources").glob("*.json"))[0]
-    for f in (src / "header.json", src / "shared.json", one):
+    for f in (src / "header.json", src / "shared.json"):
         shutil.copy2(f, commons / f.relative_to(src))
+    os.link(one, commons / one.relative_to(src))       # a copy of the repository hard-links its large files
+    before = one.read_text()
     assert load_doc(commons / "header.json")["graph"]["schema_version"] == HEAD_VERSION
     ids = {n["id"] for n in load_doc(commons)["nodes"]}
     git(repo, "add", "-A")
@@ -202,6 +204,7 @@ def test_bump_upgrades_catal_commons_so_new_contributions_still_fold_in(repo):
     assert after["graph"]["schema_version"] == out["version"] and {n["id"] for n in after["nodes"]} == ids
     text = (commons / one.relative_to(src)).read_text()                    # kept as parts, each repinned
     assert f'"schema_version": "{out["version"]}"' in text and f'"schema_version": "{HEAD_VERSION}"' not in text
+    assert one.read_text() == before                                       # the repository's own file untouched
 
 
 def test_bump_refuses_before_writing_when_the_digest_table_lacks_the_base(repo):
