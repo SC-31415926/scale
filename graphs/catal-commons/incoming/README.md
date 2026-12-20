@@ -21,6 +21,10 @@ source's rights when it folds it in. Until then the checks read a graph waiting 
 its source kept (the explorer's *Contribute* withholds them all), and it must pin the schema version catal-commons
 pins (its `header.json`), which is the current one.
 
+**If the intake does not answer.** The intake comments on every contribution. A pull request with no comment from it
+(GitHub can fail to start the run: `startup_failure` in the Actions tab) is taken up again when a maintainer closes
+and reopens it.
+
 **Seeding from a bundle.** A curated graph exported with its scale-catal document (`scale graph export G --to
 kg-bundle --public --with-document`, [docs/kg-bundle-format.md](../../../docs/kg-bundle-format.md)) goes the same
 way: *Add a source*, a new local graph with access Public, drop the bundle's zip, then *Contribute*. The quotes of its
