@@ -136,9 +136,10 @@ def _fold_text(author: str, pr: int, folded: list[tuple[str, dict, dict]], skipp
     ]
     unknown = [i for _, doc, _ in folded for i in commons.unidentified(doc)]
     if unknown:                                     # a source find() could not match if it came again
-        head += ["", f"**Not recognizable if contributed again.** {', '.join(f'`{i}`' for i in unknown)}: no DOI, "
-                 "identifier or file digest, and no title with a year beyond the file's name, so catal-commons cannot tell "
-                 "this source from a new one. Before merging, add its `doi` (and `title`, `year`) to the Source record."]
+        head += ["", (f"**Not recognizable if contributed again.** {', '.join(f'`{i}`' for i in unknown)}: no DOI, "
+                      "identifier or file digest, and no title with a year beyond the file's name, so catal-commons cannot "
+                      "tell this source from a new one. Before merging, add its `doi` (and `title`, `year`) to the Source "
+                      "record.")]
     rows = [f"- `{r['source']}`: {r['records']['nodes']} records, {r['records']['links']} links, "
             f"{len(r['shared_added'])} new shared records" for _, _, r in folded] if len(folded) > 1 else []
     tail = ([""] + ["**Not folded.**"] + skipped if skipped else []) + [
