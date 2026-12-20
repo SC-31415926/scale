@@ -12,7 +12,7 @@ from conftest import HEAD_VERSION, REPO
 from scale import layout
 from scale.cli import main
 from scale.schema_change import bump, check, compare, next_version, repo_steps, summary
-from scale.util import ScaleError, dump_yaml, load_yaml
+from scale.util import ScaleError, dump_yaml, load_doc, load_yaml
 
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t",
        "GIT_COMMITTER_EMAIL": "t@example.org", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
@@ -173,6 +173,38 @@ def test_bump_records_the_digest_repins_the_new_documents_and_names_the_kind(rep
     assert check(repo, "main")["ok"], check(repo, "main")["problems"]
     (repo / "README.md").write_text(text.replace(f"| scale-catal {to} | `{new_digest}` |\n", ""))
     assert any("does not record the spec digest" in p for p in check(repo, "main")["problems"])
+
+
+def test_bump_upgrades_catal_commons_so_new_contributions_still_fold_in(repo):
+    """The graph explorer makes a contribution under the current schema and the intake folds a graph only into a folder
+    at its version or newer: `bump` upgrades catal-commons with an additive change (ids kept), and leaves it, said in
+    `next`, after a breaking change, whose rewrite rule comes after the bump."""
+    from scale import pgraph
+    head_digest = pgraph.spec_sha256(pgraph.load_spec(repo / "domain/graph/scale-catal.yaml"))
+    (repo / "README.md").write_text(f"| version | spec digest |\n|---|---|\n| scale-catal {HEAD_VERSION} | `{head_digest}` |\n")
+    src = REPO / layout.COMMONS
+    commons = repo / layout.COMMONS
+    (commons / "sources").mkdir(parents=True)
+    one = sorted((src / "sources").glob("*.json"))[0]
+    for f in (src / "header.json", src / "shared.json"):
+        shutil.copy2(f, commons / f.relative_to(src))
+    os.link(one, commons / one.relative_to(src))       # a copy of the repository hard-links its large files
+    before = one.read_text()
+    assert load_doc(commons / "header.json")["graph"]["schema_version"] == HEAD_VERSION
+    ids = {n["id"] for n in load_doc(commons)["nodes"]}
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "a README and a commons")
+    git(repo, "branch", "-f", "main")
+    _edit(repo / "domain/graph/catalysis.yaml",
+          lambda m: m["nodes"]["Preparation"]["properties"]["steps"].__setitem__("description", "Reworded (test)."))
+    out = bump(repo, "main")
+    assert out["commons"] == [f"{layout.COMMONS}/{p}" for p in ("header.json", "shared.json", f"sources/{one.name}")]
+    assert "graph upgrade" not in out["next"]
+    after = load_doc(commons)
+    assert after["graph"]["schema_version"] == out["version"] and {n["id"] for n in after["nodes"]} == ids
+    text = (commons / one.relative_to(src)).read_text()                    # kept as parts, each repinned
+    assert f'"schema_version": "{out["version"]}"' in text and f'"schema_version": "{HEAD_VERSION}"' not in text
+    assert one.read_text() == before                                       # the repository's own file untouched
 
 
 def test_bump_refuses_before_writing_when_the_digest_table_lacks_the_base(repo):

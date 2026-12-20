@@ -67,9 +67,12 @@ other: it edits the schema files directly, and CI checks that it carries what it
    base version (the manifest and the catalysis file into `domain/graph/frozen/`, the kernel into
    `core/graph/frozen/`), raises the version in every file that states it, registers the migration step in
    `tools/pgraph_migrate.py` (pass `--note` to say what changed), records the new version's spec digest in
-   README.md's table (the base marked frozen) and pins the fixture documents the branch adds to the new version.
-   Run it once, after the edit. A breaking change also needs its rewrite rule
-   (`STEP_RULES[<base version>]`), so that `scale kg update` can move documents.
+   README.md's table (the base marked frozen), pins the fixture documents the branch adds to the new version, and
+   for an additive change repins `graphs/catal-commons` too: contributions are curated under the current schema, and
+   the commons intake folds a graph only into a folder at its version or newer. Run it once, after the edit. A
+   breaking change also needs its rewrite rule (`STEP_RULES[<base version>]`), so that `scale kg update` can move
+   documents; then run `scale graph upgrade graphs/catal-commons --write` (a test holds the commons at the current
+   version).
 6. **Check.** Add the changelog entry as a fragment, `changelog.d/<branch>.md` ([changelog.d/README.md](../../changelog.d/README.md)), then run `scale schema check --base origin/main`
    and `scale check --fast` until both pass.
 7. **Open the pull request** (an agent opens it under its own GitHub identity, never a person's). Its description
