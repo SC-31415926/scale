@@ -537,3 +537,8 @@ sources:
     licence: https://creativecommons.org/licenses/by/4.0; https://creativecommons.org/licenses/by/4.0
     basis: licences recorded with the DOI (10.1038/s41467-022-29926-w)
     text_chars: 72996
+  scale:commons/source/pillai-et-al-2023-interpretable-design-of-ir-free-trimetalli:
+    class: in_copyright
+    licence: not verified
+    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
+      so it is taken as in copyright

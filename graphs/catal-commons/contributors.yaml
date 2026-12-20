@@ -849,3 +849,11 @@ contributions:
   props: 3817
   triples: 1387
   completeness: 0.647
+- github: mutianyou2013
+  source: pillai-et-al-2023-interpretable-design-of-ir-free-trimetalli
+  added: '2026-12-20'
+  records: 68
+  links: 206
+  props: 827
+  triples: 612
+  completeness: 0.735
