@@ -166,6 +166,18 @@ def _page_text(pages: list[dict]) -> str:
     return "".join(f"[page {p['page']}]\n{p['text'].rstrip()}\n\n" for p in pages)
 
 
+def _identity_line(meta: dict, src: str) -> str:
+    """What the brief asks of the Source record when the start could not say what the source is: catal-commons
+    recognizes a source it holds by its DOI, its file's digest, or its title with its year (tools/commons.py)."""
+    missing = [k for k in ("doi", "title", "year") if not meta.get(k)]
+    if not missing:
+        return ""
+    return (f"The Source record `{src}` lacks its {', '.join(missing)}: read them from the title page (the DOI is "
+            "usually printed in its header or footer) and add them to the Source with `upsert` (props `doi`, `title`, "
+            "`year`, and `venue` and `authors` where printed), so that the source is recognized when it is "
+            "contributed again. Leave a field out rather than guess it.\n\n")
+
+
 def _brief(slug: str, graph: str, meta: dict, domain: str | None, version: str, spec: dict, text_file: str | None,
            mapped: bool = False) -> str:
     labels = sorted(spec.get("nodes") or {})
@@ -192,7 +204,7 @@ skill says (skills/curate-corpus/SKILL.md). In short:
    REPORTED_IN links the evidence implies, one per record and cited source).
 5. When it passes: `scale source finish <this folder>` (add `--public` for a copy to share, `--bundle` for a kg-bundle).
 
-Ids start `ex:pub/{slug}/`; the source is `{src}`. Give the graph a short `title` (at most 40 characters; a platform
+{_identity_line(meta, src)}Ids start `ex:pub/{slug}/`; the source is `{src}`. Give the graph a short `title` (at most 40 characters; a platform
 shows it as the graph's name), e.g. the subject and the year; the full reference is in `description`.
 """
 
@@ -201,8 +213,14 @@ def start(out: Path, doi: str | None = None, pdf: Path | None = None, text: Path
           domain: str | None = "catalysis", version: str | None = None, email: str | None = None,
           contributor: str | None = None, project: str | None = None, repo: Path | None = None,
           get: Fetch = fetch, today: _dt.date | None = None, stewardship: dict | None = None,
-          source_kind: str | None = None, slug: str | None = None) -> dict:
+          source_kind: str | None = None, slug: str | None = None, text_sha256: str | None = None,
+          lookup_optional: bool = False) -> dict:
     """Write the working folder for one source (see the module docstring) and return what was done.
+
+    ``text_sha256``: the sha256 of the PDF a ``text`` was read from, when the caller read it (the graph explorer reads
+    the PDF in the browser), recorded on the Source as a PDF read here records it, so that catal-commons knows the
+    same file however it was curated. ``lookup_optional``: a DOI Crossref cannot resolve (no network, as in a browser
+    worker) is kept with a note instead of stopping the start.
 
     The graph's stewardship is ``stewardship`` when given (a destination's, by ``scale add-source``), else the
     ``defaults.stewardship`` of the data repository holding ``out`` (``scale data init``), else ``access: public``;
@@ -228,7 +246,13 @@ def start(out: Path, doi: str | None = None, pdf: Path | None = None, text: Path
     spec = pgraph.load_spec(pgraph.spec_for(repo, version, None, None))
     version = spec["version"]
     doi = normalize_doi(doi) if doi else None
-    meta = resolve_doi(doi, email or os.environ.get(EMAIL_ENV), get) if doi else {"title": None, "notes": []}
+    try:
+        meta = resolve_doi(doi, email or os.environ.get(EMAIL_ENV), get) if doi else {"title": None, "notes": []}
+    except ScaleError as exc:
+        if not lookup_optional:
+            raise
+        meta = {"doi": doi, "title": None,
+                "notes": [f"{exc}: the DOI is kept; fill in the title, year and venue from the title page"]}
     slug = slug or slug_of(doi, Path(pdf) if pdf else Path(text) if text else None)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", slug):
         raise ScaleError(f"slug {slug!r}: letters, digits, '.', '_' and '-'")
@@ -294,7 +318,7 @@ def start(out: Path, doi: str | None = None, pdf: Path | None = None, text: Path
         "title": meta.get("title") or slug,
         "doi": doi, "url": meta.get("url"), "year": meta.get("year"), "venue": meta.get("venue"),
         "licence": "; ".join(licences) or None, "text_version": text_version,
-        "text_sha256": read.get("pdf_sha256"), "retrieved_from": retrieved_from,
+        "text_sha256": read.get("pdf_sha256") or text_sha256, "retrieved_from": retrieved_from,
         "retrieved_on": today.isoformat() if retrieved_from else None, "origin": "curated"}.items() if v is not None}
     title = " ".join((meta.get("title") or slug).split())
     graph_title = title          # whole: a short title is made where one is needed (a kg-bundle, a graph card)

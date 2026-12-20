@@ -160,9 +160,34 @@ class CurationTools:
             raise ValueError("nothing was written: " + "; ".join(errors))
         return filled
 
+    #: what the model may add to the Source record: what identifies the source (tools/commons.py matches a source by its
+    #: DOI, identifiers, file digest, or title with year) and where it was published
+    SOURCE_FILLABLE = ("doi", "title", "name", "year", "venue", "authors", "identifiers", "published_on", "publisher")
+
+    def _source(self, doc: dict, r: dict) -> dict:
+        """An upsert of the Source: its props merged into the record kept, and only the fields of SOURCE_FILLABLE; a
+        DOI, identifier or digest already recorded is never changed, nor a title the start resolved (from the DOI);
+        a title that was only the file's slug may be replaced."""
+        old = next(n for n in doc["nodes"] if n["id"] == r["id"])
+        have, new = dict(old.get("props") or {}), dict(r.get("props") or {})
+        slugged = have.get("title") == r["id"].rsplit("/", 1)[-1]
+        for k, v in new.items():
+            if k not in self.SOURCE_FILLABLE or v in (None, "", [], {}):
+                continue
+            if k in ("title", "name") and have.get(k) and not slugged:
+                continue
+            if k in ("doi", "year", "identifiers") and have.get(k):
+                continue
+            if k == "doi":
+                v = curate.normalize_doi(str(v))           # not a DOI: an error the model sees, nothing written
+            have[k] = v
+        return {**old, "props": have}
+
     def upsert(self, nodes: list[dict], links: list[dict]) -> dict:
         filled = self.quote_sentences([*(nodes or []), *(links or [])])
         doc = load_doc(self.gpath)
+        sources = {n["id"] for n in doc["nodes"] if n.get("label") == "Source" and n["id"] in self.fixed}
+        nodes = [self._source(doc, r) if isinstance(r, dict) and r.get("id") in sources else r for r in nodes or []]
         for key, recs in (("nodes", nodes), ("links", links)):
             have = {r["id"]: i for i, r in enumerate(doc[key])}
             for r in recs or []:

@@ -45,3 +45,21 @@ def test_records_are_written_checked_against_the_page_text_and_removed_but_the_s
         assert "unknown tool" in str(e)
     else:
         raise AssertionError("an unknown tool must raise")
+
+
+def test_the_model_may_fill_what_identifies_the_source_but_never_change_it(tmp_path):
+    """A Source started from a file alone is named by its slug: the model fills its DOI, title and year from the title
+    page (merged into the record, only those fields), so catal-commons recognizes the source; a DOI once recorded, the
+    record's kind and its other fields never change."""
+    ct = started(tmp_path)
+    sid = ct.info["source_id"]
+    before = next(r for r in ct.call("get_records", {"ids": [sid]}))
+    ct.call("upsert", {"nodes": [{"id": sid, "label": "Source", "props": {
+        "doi": "https://doi.org/10.9999/ABC", "title": "Copper as the active phase", "year": 2026, "kind": "patent",
+        "origin": "invented", "venue": "J. Invented Catal."}}]})
+    p = next(r for r in ct.call("get_records", {"ids": [sid]}))["props"]
+    assert (p["doi"], p["title"], p["year"], p["venue"]) == ("10.9999/abc", "Copper as the active phase", 2026, "J. Invented Catal.")
+    assert p["kind"] == before["props"]["kind"] and p["origin"] == before["props"]["origin"]
+    ct.call("upsert", {"nodes": [{"id": sid, "label": "Source", "props": {"doi": "10.1000/other", "year": 1999, "title": "Other"}}]})
+    p = next(r for r in ct.call("get_records", {"ids": [sid]}))["props"]
+    assert (p["doi"], p["year"], p["title"]) == ("10.9999/abc", 2026, "Copper as the active phase")

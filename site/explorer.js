@@ -447,6 +447,49 @@ async function fileSha256(file) {
   try { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join(""); } catch { return ""; }
 }
 let paper = null;                                          // the publication curated in this page, for Add a source
+// What the source is, before it is curated: its DOI as printed on its first pages (the article's own, in its header or
+// footer, most often after doi.org/ or "DOI"), confirmed by Crossref when the title Crossref gives is printed there too.
+// Only the DOI is sent, to Crossref; the paper's text never leaves the page. Without a confirmed DOI, the model is asked
+// to fill the Source from the title page (curate.py's brief), and Contribute warns.
+const DOI_RE = /\b(10\.\d{4,9}\/[^\s"<>]+)/gi;
+function doiCandidates(text) {
+  const head = text.split(/\[page 3\]/)[0];      // the first two pages
+  const seen = new Map();
+  for (const m of head.matchAll(DOI_RE)) {
+    const doi = m[1].replace(/[.,;:)\]}>'"]+$/, "").toLowerCase();
+    const before = head.slice(Math.max(0, m.index - 12), m.index).toLowerCase();
+    const score = (seen.get(doi) || 0) + 1 + (/doi\.org\/$|doi:?\s*$/.test(before) ? 2 : 0);
+    seen.set(doi, score);
+  }
+  return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d).slice(0, 3);
+}
+const letters = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+async function identifySource(text) {
+  for (const doi of doiCandidates(text)) {
+    let body = null;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+      const r = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, { signal: ctl.signal, headers: { Accept: "application/json" } });
+      clearTimeout(t);
+      if (r.ok) body = await r.text();
+    } catch { /* offline, blocked: the DOI alone, unconfirmed */ }
+    if (!body) return { doi, crossref: null, confirmed: false };
+    let title = "";
+    try { title = (JSON.parse(body).message?.title || [""])[0]; } catch { /* not Crossref's answer */ }
+    const head = letters(text.split(/\[page 3\]/)[0]);
+    if (title && letters(title).length >= 12 && head.includes(letters(title).slice(0, 60))) return { doi, crossref: body, confirmed: true, title };
+  }
+  return { doi: null, crossref: null, confirmed: false };
+}
+// A Source catal-commons could not recognize if it came again (tools/commons.py unidentified): no DOI, identifier or
+// file digest, and no title with a year beyond the file's name.
+function unrecognizable(doc) {
+  return (doc?.nodes || []).filter((n) => n.label === "Source").filter((n) => {
+    const p = n.props || {}, slug = n.id.split("/").pop();
+    const titled = p.year && letters(p.title || p.name) !== letters(slug) && letters(p.title || p.name).length >= 12;
+    return !(p.doi || p.identifiers?.doi || p.text_sha256 || Object.values(p.identifiers || {}).some(Boolean) || titled);
+  }).map((n) => n.id);
+}
 async function pdfText(file) {                            // "[page N]" and the page's text, as scale source start writes it
   const lib = await loadPdfjs();
   const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
@@ -533,6 +576,15 @@ function curateProgress(job) {
 }
 // Done: the form gives way to what was curated, in a few numbers, and what to do next: explore the graph (it is open
 // on the canvas, and questions now go to it), contribute it to catal-commons, or curate another source.
+// What the curated paper is known by, as catal-commons will match it: its DOI, title and year, or a warning
+function identityLine(doc) {
+  const src = (doc.nodes || []).find((n) => n.label === "Source");
+  if (!src) return "";
+  const p = src.props || {};
+  if (unrecognizable(doc).length) return `<p class="gx-card-warn">No DOI was found or read for this paper, so catal-commons
+    could not recognize it if it were contributed again. It is known only by its file's name.</p>`;
+  return `<p class="gx-subtle">Identified as ${p.doi ? `DOI <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">${esc(p.doi)}</a>` : "its file"}${p.title ? `: ${esc(p.title)}` : ""}${p.year ? ` (${esc(p.year)})` : ""}.</p>`;
+}
 function curateDone({ doc, check, r, pages, secs, title, log, into = null }) {
   const by = {};
   for (const n of doc.nodes) by[n.label] = (by[n.label] || 0) + 1;
@@ -546,6 +598,7 @@ function curateDone({ doc, check, r, pages, secs, title, log, into = null }) {
   $("curate-job").innerHTML = `<div class="gx-done-head"><span class="gx-done-mark">✓</span><div><b>Curated</b><div class="gx-subtle">${esc(title)}</div></div></div>
     <div class="gx-done-stats">${tile(doc.nodes.length, "records")}${tile(doc.links.length, "links")}${tile(evidenced, "with evidence")}${tile(pages, "pages read")}</div>
     <div class="gx-done-kinds">${kinds.map(([l, n]) => `<span class="gx-chip">${esc(l)} <b>${n}</b></span>`).join("")}</div>
+    ${identityLine(doc)}
     <p class="${problems ? "gx-card-warn" : "gx-subtle"}">${problems ? `${problems} problems the check still reports: the graph is open, and a reviewer sees them.` : "The check passes: every quote was found in the PDF."}
       Took ${mmss(secs)}${r.stopped ? `; ${esc(r.stopped)}` : ""}.</p>
     <details><summary>What the model curated</summary><div class="gx-done-summary">${idLinks(md(r.stopInput?.summary || r.text || ""))}</div>
@@ -608,7 +661,12 @@ async function curateCore(f, job, bound = null) {
     st.pages = src.pages;
     st.go("prepare", `${src.pages} pages of text read. Preparing SCALE in your browser (the first time, up to a minute)`);
     const stem = f.name.replace(/\.(pdf|txt|md)$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "source";
-    const s = await rpc({ op: "curate_start", text: src.text, name: `${stem}.txt`, version: commonsVersion, ...(bound ? { stewardship: bound } : {}) });
+    const isPdf = /\.pdf$/i.test(f.name) || f.type === "application/pdf";
+    const who = await identifySource(src.text);
+    st.go("prepare", who.doi ? `DOI ${who.doi} found on the first pages${who.confirmed ? ", confirmed by Crossref (only the DOI was sent)" : " (not confirmed by Crossref)"}. Preparing SCALE in your browser`
+      : `No DOI found on the first pages: the model will read the title page for it. Preparing SCALE in your browser`);
+    const s = await rpc({ op: "curate_start", text: src.text, name: `${stem}.txt`, version: commonsVersion, ...(bound ? { stewardship: bound } : {}),
+      ...(who.doi ? { doi: who.doi } : {}), ...(who.crossref ? { crossref: who.crossref } : {}), ...(isPdf ? { pdf_sha256: await fileSha256(f) } : {}) });
     $("curate-schema").textContent = `Curated under SCALE Catalysis, schema scale-catal v${s.started.schema_version}, in this browser.`;
     st.go("curate", `Read 0 of ${st.pages} pages · waiting for the model`);
     // egress: what the loop sends (the source's text, the curation graph's records) goes only where the graph may go
@@ -959,9 +1017,17 @@ async function contributeSignedIn() {
   try { ({ token: ghToken, win } = await signIn); } catch (e) { contribBusy = false; renderGraphs(); status(`Contributing stopped: ${e.message}.`); return; }
   await contributeWithToken(win);
 }
+let unrecognizedOk = "";                         // the graph whose unrecognizable sources the reader chose to contribute anyway
 async function contribute() {
   const B = G.base || G;
   if (contribBusy) return;
+  const unknown = unrecognizable(B.doc);           // a second click goes on, so that a sign-in window still opens in a click
+  if (unknown.length && unrecognizedOk !== B.entry.id) {
+    unrecognizedOk = B.entry.id;
+    status(`${unknown.length === 1 ? "This paper has" : `${unknown.length} papers have`} no DOI, identifier or file digest, so catal-commons cannot tell `
+      + `${unknown.length === 1 ? "it" : "them"} from a new source if contributed again (curate it again to have its DOI read, or ask the reviewer to add it). Press Contribute again to contribute anyway.`);
+    return;
+  }
   const closed = graphLevels();                   // catal-commons is public: a graph with closed records never goes there
   if (closed.length) { status(`Not contributed: this graph holds records whose access is ${closed.join(", ")}; only a public graph goes to catal-commons, a public repository.`); return; }
   if (labOf(B.entry)) {                           // a private graph: always signed in with GitHub, one file per source

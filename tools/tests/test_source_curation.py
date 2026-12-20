@@ -183,3 +183,32 @@ def test_start_keeps_a_long_title_whole(tmp_path, monkeypatch):
     doc = load_doc(tmp_path / "w" / res["graph"])
     project = next(n for n in doc["nodes"] if n["label"] == "Project")
     assert doc["graph"]["title"] == long and project["props"]["name"] == f"Study of {long}"
+
+
+def test_a_text_read_elsewhere_keeps_its_doi_and_its_pdfs_digest_and_an_unresolved_doi_is_kept(tmp_path):
+    """The graph explorer reads the PDF in the browser and gives start its text, the DOI it found on the first pages,
+    Crossref's answer (the worker has no network) and the PDF's sha256: the Source carries all of it, as a PDF read
+    here would, so catal-commons recognizes the source by DOI and by file. Without Crossref the DOI is kept, with a
+    note, when lookup_optional; the command line still stops."""
+    (tmp_path / "paper.txt").write_text(TEXT, encoding="utf-8")
+    sha = "ab" * 32
+    curate.start(tmp_path / "a", text=tmp_path / "paper.txt", doi=DOI, text_sha256=sha, get=fake(), repo=REPO,
+                 lookup_optional=True)
+    doc = load_doc(next((tmp_path / "a").glob("*.graph.json")))
+    src = next(n for n in doc["nodes"] if n["label"] == "Source")
+    assert src["id"] == f"ex:pub/source/{DOI.lower().replace('/', '-')}"
+    assert (src["props"]["doi"], src["props"]["year"], src["props"]["text_sha256"]) == (DOI.lower(), 2026, sha)
+    assert src["props"]["title"].startswith("Copper catalysts for methanol")
+
+    def offline(url, headers):
+        raise OSError("no network")
+    res = curate.start(tmp_path / "b", text=tmp_path / "paper.txt", doi=DOI, get=offline, repo=REPO, lookup_optional=True)
+    src = next(n for n in load_doc(next((tmp_path / "b").glob("*.graph.json")))["nodes"] if n["label"] == "Source")
+    assert src["props"]["doi"] == DOI.lower() and "year" not in src["props"] and "text_sha256" not in src["props"]
+    assert any("the DOI is kept" in x for x in res["notes"])
+    assert "lacks its title, year" in (tmp_path / "b/BRIEF.md").read_text()      # the model is asked to fill them
+    with pytest.raises(ScaleError, match="Crossref could not resolve"):
+        curate.start(tmp_path / "c", text=tmp_path / "paper.txt", doi=DOI, get=offline, repo=REPO)
+    # with nothing known, the brief asks for the DOI too
+    curate.start(tmp_path / "d", text=tmp_path / "paper.txt", repo=REPO)
+    assert "lacks its doi, title, year" in (tmp_path / "d/BRIEF.md").read_text()

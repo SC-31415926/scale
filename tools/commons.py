@@ -74,6 +74,22 @@ def _keys(src: dict) -> dict[str, str]:
     return out
 
 
+def unidentified(doc: dict) -> list[str]:
+    """The Sources of a graph that catal-commons could not recognize if they came again: no DOI, no other identifier,
+    no file digest, and no title with a year that is more than the id's slug (a graph curated from a file whose DOI was
+    never read names the source by the file). :func:`find` matches on nothing else, so such a source contributed
+    twice is added twice; the explorer's Contribute and the intake say so."""
+    out = []
+    for n in sources_of(doc):
+        k = _keys(n)
+        title = (n.get("props") or {}).get("title") or (n.get("props") or {}).get("name") or ""
+        slugged = _norm_title(title) == _norm_title(n["id"].rsplit("/", 1)[-1])
+        if not ({"doi", "text_sha256"} & set(k) or any(x.startswith("identifier:") for x in k)
+                or (k.get("title_year", "").split("|")[-1] and not slugged)):
+            out.append(n["id"])
+    return out
+
+
 def sources_of(doc: dict) -> list[dict]:
     return [n for n in doc.get("nodes") or [] if n.get("label") == "Source"]
 
@@ -136,7 +152,7 @@ def contribution(doc: dict) -> dict:
         sid = sources_of(f["doc"])[0]["id"]
         capped, rep = rights.cap(f["doc"], {sid: dict(BROWSER_RIGHTS)})
         files.append({"doc": capped, "withheld": rep["withheld"], "slug": f["slug"]})
-    return {"files": files, "left_out": split["left_out"]}
+    return {"files": files, "left_out": split["left_out"], "unidentified": unidentified(doc)}
 
 
 def find(doc: dict, parts: dict, folder: str | Path | None = None) -> list[dict]:

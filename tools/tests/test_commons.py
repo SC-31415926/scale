@@ -366,3 +366,18 @@ def test_sources_contributed_one_after_another_fold_with_their_shared_records_an
     keys = [k for n in shared for k in set(commons._identity(n))]
     assert len(keys) == len(set(keys))                                                  # each shared record once
     assert len(commons.contributions(folder)) == len(some)
+
+
+def test_a_source_named_only_by_its_file_is_flagged_as_not_recognizable():
+    """commons.unidentified: a Source with no DOI, identifier or file digest, and no title with a year beyond its id's
+    slug, could not be matched by find() if it came again; contribution() says so for the explorer's Contribute."""
+    from scale import commons
+    def doc(props):
+        return {"graph": {}, "nodes": [{"id": "ex:pub/source/pillai-et-al-2023-design", "label": "Source", "props": props}], "links": []}
+    slug = {"name": "pillai-et-al-2023-design", "title": "pillai-et-al-2023-design", "kind": "article"}
+    assert commons.unidentified(doc(slug)) == ["ex:pub/source/pillai-et-al-2023-design"]
+    assert commons.unidentified(doc({**slug, "year": 2023})) == ["ex:pub/source/pillai-et-al-2023-design"]
+    for known in ({"doi": "10.1038/s41467-023-36322-5"}, {"text_sha256": "ab" * 32}, {"identifiers": {"patent": "US1"}},
+                  {"title": "Interpretable design of Ir-free trimetallic electrocatalysts", "year": 2023}):
+        assert commons.unidentified(doc({**slug, **known})) == [], known
+    assert commons.contribution(doc(slug))["unidentified"] == ["ex:pub/source/pillai-et-al-2023-design"]

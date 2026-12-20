@@ -1013,6 +1013,8 @@ def test_a_graph_contributed_by_pull_request_is_folded_by_the_bots_pull_request_
     assert "github: reader" in written["graphs/catal-commons/contributors.yaml"]          # the leaderboard's credit
     assert not any("copper is the active phase" in t for t in written.values())           # no quote of the source kept
     assert "folded into #100" in gh.comments[-1][1] and gh.comments[-1][0] == "bot-token"
+    # a source curated from a file alone (no DOI, digest, or title with a year) is flagged for the reviewer
+    assert "**Not recognizable if contributed again.**" in pr["body"]
 
 
 def test_the_intake_refuses_anything_but_a_graph_under_incoming(tmp_path):
