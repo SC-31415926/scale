@@ -1150,19 +1150,23 @@ function labOf(e) { return e && e.from === "lab" ? labs.get(e.id) : null; }
 // carry the name; a graph curated or opened here is renamed in this list (kept with it in this tab), its file left as
 // it is, since the service's receipt signs a curated graph unchanged. The repository's graphs keep their names.
 const EDIT_ICON = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z M13.5 6.5l4 4"/></svg>`;
-let renaming = "";                                   // the id of the graph whose name is being edited
-const canRename = (e) => !!(labOf(e) || (own && e === own.entry));
+// the graph whose name is being edited, the name as typed (kept through a re-render of the list), and whether its
+// field is still to take the focus
+let renaming = "", renameDraft = null, renameFocus = false;
+// a bundle drawn a window at a time is named anew from the bundle at each window: not renamed here
+const canRename = (e) => !!(labOf(e) || (own && e === own.entry && !e.windowed));
 const editButton = (e) => `<button type="button" class="gx-icon-btn gx-graph-edit" data-rename-start="${esc(e.id)}" title="Rename this graph" aria-label="Rename ${esc(e.title)}">${EDIT_ICON}</button>`;
 async function renameGraph(e, title) {
   title = String(title || "").replace(/\s+/g, " ").trim();
-  renaming = "";
+  renaming = ""; renameDraft = null;
   if (!title || title === e.title) { renderGraphs(); return; }
   const L = labOf(e);
   try {
     if (L) {
       await addUI.rename(L.id, title);                 // the graph's file; its card re-renders from it
-      const B = G && (G.base || G);
-      if (B && B.entry === e && B.doc?.graph) B.doc.graph.title = title;   // what Contribute names it by
+      // open again, as Add a source does after a change: its checksum, its bytes and SCALE's copy are the file's, and
+      // Contribute names it by it
+      if (G && (G.base || G).entry === e) await openGraph(L.entry, L.text, L.doc);
     } else {
       e.title = title;
       e.renamed = true;                                // a name the reader gave stays through a reload
@@ -1175,26 +1179,27 @@ async function renameGraph(e, title) {
 }
 function renameRow(e, c, open) {                      // the card's title line as a name to edit
   return `<div role="listitem" class="gx-graph-row" style="--dot:${c}"><form class="gx-graph-rename" data-rename="${esc(e.id)}">
-      <span class="gx-graph-dot"></span><input type="text" class="gx-rename-in" value="${esc(e.title)}" maxlength="200" required aria-label="The graph's name">
+      <span class="gx-graph-dot"></span><input type="text" class="gx-rename-in" value="${esc(renameDraft ?? e.title)}" maxlength="200" required aria-label="The graph's name">
       <button type="submit" class="gx-btn gx-btn-tiny">Save</button><button type="button" class="gx-btn gx-btn-tiny" data-rename-cancel>Cancel</button></form>`
     + `${open ? details() : ""}</div>`;
 }
-function wireRename() {
+function wireRename(typing) {                         // typing: the caret of the field before the list was redrawn
   $("graphs").querySelectorAll("[data-rename-start]").forEach((b) => (b.onclick = (ev) => {
     ev.stopPropagation();
-    renaming = b.dataset.renameStart;
+    renaming = b.dataset.renameStart; renameDraft = null; renameFocus = true;
     renderGraphs();
   }));
   const f = $("graphs").querySelector("form[data-rename]");
   if (!f) return;
   const e = allEntries().find((x) => x.id === f.dataset.rename), input = f.querySelector("input");
-  if (!e) { renaming = ""; return; }
-  const cancel = () => { renaming = ""; renderGraphs(); };
+  if (!e) { renaming = ""; renameDraft = null; return; }
+  const cancel = () => { renaming = ""; renameDraft = null; renderGraphs(); };
   f.onsubmit = (ev) => { ev.preventDefault(); renameGraph(e, input.value); };
   f.querySelector("[data-rename-cancel]").onclick = cancel;
+  input.oninput = () => { renameDraft = input.value; };
   input.onkeydown = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); cancel(); } };
-  input.focus();
-  input.select();
+  if (renameFocus) { renameFocus = false; input.focus(); input.select(); }
+  else if (typing) { input.focus(); input.setSelectionRange(...typing); }
 }
 // The private graphs not downloaded, said once above the list: they live in this tab and the browser's storage only.
 function renderUnsaved() {
@@ -1220,6 +1225,8 @@ function renderUnsaved() {
 function renderGraphs() {
   renderUnsaved();
   const list = allEntries();
+  if (renaming && !(G && G.entry.id === renaming)) { renaming = ""; renameDraft = null; }   // another graph was opened
+  const at = document.activeElement, typing = at?.matches?.(".gx-rename-in") ? [at.selectionStart, at.selectionEnd] : null;
   // graphs of one title told apart by their order (2, 3, …), in the list and the row's tooltip
   const seen = new Map(), nth = new Map();
   for (const e of list) { const n = (seen.get(e.title) || 0) + 1; seen.set(e.title, n); if (n > 1) nth.set(e, n); }
@@ -1247,7 +1254,7 @@ function renderGraphs() {
     r.querySelector(".gx-graph-item").style.paddingRight = `${r.querySelector(".gx-graph-actions").offsetWidth + 17}px`;
   });
   wireContrib();
-  wireRename();
+  wireRename(typing);
   $("graphs").querySelectorAll("[data-download]").forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); addUI.download(b.dataset.download); }));
   $("graphs").querySelectorAll("[data-make-public]").forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); addUI.makePublic(b.dataset.makePublic); }));
   const gs = $("graph-show");

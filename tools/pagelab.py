@@ -123,7 +123,7 @@ def new(base: str | Path, gid: str, project: str, contributor: str, access: str 
         res = new_document(GRAPH, project=project, contributor=contributor, access=access, title=title, repo=repo)
     cmd = ["scale", "data", "new", GRAPH, "--project", project, "--contributor", contributor, "--access", access]
     if title:
-        cmd += ["--title", title]
+        cmd.append(f"--title={title}")                    # one word: a name that starts with "-" is not an option
     man = _write_manifest(root, {"id": gid, "steps": [{"step": "new", "command": _command(cmd)}]}, repo)
     return {"id": gid, "stewardship": res["stewardship"], "schema_version": res["schema_version"], "manifest": man}
 
@@ -356,18 +356,22 @@ def rename(base: str | Path, gid: str, title: str, repo: Path | None = None) -> 
     root = _root(base, gid)
     if not (root / GRAPH).is_file():
         _fail(f"no private graph {gid}")
+    man = _manifest(root)
+    first = (man.get("steps") or [{}])[0]
+    if first.get("step") != "new" or not first.get("command"):
+        _fail(f"{gid}: its manifest does not start with scale data new, so its commands could not name it anew")
+    args, i = shlex.split(first["command"]), 0
+    while i < len(args):                              # --title NAME or --title=NAME, as new() wrote it
+        if args[i] == "--title":
+            del args[i:i + 2]
+        elif args[i].startswith("--title="):
+            del args[i]
+        else:
+            i += 1
+    first["command"] = _command([*args, f"--title={title}"])
     doc = load_doc(root / GRAPH)
     doc.setdefault("graph", {})["title"] = title
     write_canonical(root / GRAPH, doc)
-    man = _manifest(root)
-    first = (man.get("steps") or [{}])[0]
-    if first.get("step") == "new" and first.get("command"):
-        args = shlex.split(first["command"])
-        if "--title" in args:
-            args[args.index("--title") + 1] = title
-        else:
-            args += ["--title", title]
-        first["command"] = _command(args)
     man = _write_manifest(root, man, repo)
     return {"id": gid, "title": title, "manifest": man}
 

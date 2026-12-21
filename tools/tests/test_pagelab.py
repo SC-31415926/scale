@@ -189,13 +189,28 @@ def test_a_private_graph_is_renamed_and_its_download_still_rebuilds_byte_for_byt
     after = load_doc(base / "g1/graph.json")
     assert res["title"] == after["graph"]["title"] == "Thermal tests, 2026" == res["manifest"]["graph"]["title"]
     assert after["nodes"] == before["nodes"] and after["graph"]["graph_id"] == before["graph"]["graph_id"]
-    assert "--title 'Thermal tests, 2026'" in res["manifest"]["steps"][0]["command"]
+    assert "'--title=Thermal tests, 2026'" in res["manifest"]["steps"][0]["command"]
     assert _rebuild(tmp_path, base, "g1", monkeypatch) == (base / "g1/graph.json").read_bytes()
+    # a name with a quote, a non-ASCII letter or a leading dash still rebuilds: --title=NAME is one word
+    monkeypatch.chdir(tmp_path)
+    for name in ("Ni's tests – 2026", "-Ni/Al2O3, --draft"):
+        cmd = pagelab.rename(base, "g1", name, repo=REPO)["manifest"]["steps"][0]["command"]
+        assert cmd.count("--title") == 1 and load_doc(base / "g1/graph.json")["graph"]["title"] == name
+        shutil.rmtree(tmp_path / "rebuilt-g1")
+        assert _rebuild(tmp_path, base, "g1", monkeypatch) == (base / "g1/graph.json").read_bytes(), name
+        monkeypatch.chdir(tmp_path)
     for bad, why in (("   ", "give the graph a name"), ("x" * 201, "at most 200")):
         with pytest.raises(ScaleError, match=why):
             pagelab.rename(base, "g1", bad, repo=REPO)
     with pytest.raises(ScaleError, match="no private graph"):
         pagelab.rename(base, "g9", "Anything", repo=REPO)
+    # a manifest that does not start with scale data new could not name it anew: refused, the graph left as it was
+    man = json.loads((base / "g1/manifest.json").read_text())
+    (base / "g1/manifest.json").write_text(json.dumps({**man, "steps": man["steps"][1:]}))
+    before = (base / "g1/graph.json").read_bytes()
+    with pytest.raises(ScaleError, match="does not start with scale data new"):
+        pagelab.rename(base, "g1", "Another", repo=REPO)
+    assert (base / "g1/graph.json").read_bytes() == before
 
 
 def test_a_batch_of_a_paper_two_tables_and_a_graph_rebuilds_byte_for_byte(tmp_path, monkeypatch):

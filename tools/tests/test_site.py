@@ -1138,15 +1138,17 @@ def test_the_readers_own_graph_is_renamed_from_its_card():
     list and kept so in the tab, its file unchanged. The repository's graphs have no pencil."""
     js = (REPO / "site/explorer.js").read_text()
     add = (REPO / "site/addsource.js").read_text()
-    assert "const canRename = (e) => !!(labOf(e) || (own && e === own.entry));" in js
+    assert "const canRename = (e) => !!(labOf(e) || (own && e === own.entry && !e.windowed));" in js
     rows = js[js.index("function renderGraphs("):js.index("function details(")]
     assert "if (renaming === e.id && canRename(e)) return renameRow(e, c, open);" in rows
-    assert "const edit = active && canRename(e) ? editButton(e) : \"\";" in rows and "wireRename();" in rows
+    assert "const edit = active && canRename(e) ? editButton(e) : \"\";" in rows and "wireRename(typing);" in rows
     rename = js[js.index("async function renameGraph("):js.index("function renameRow(")]
-    assert "await addUI.rename(L.id, title);" in rename and "B.doc.graph.title = title" in rename
+    assert "await addUI.rename(L.id, title);" in rename and "await openGraph(L.entry, L.text, L.doc);" in rename
     assert "e.renamed = true;" in rename and "store.set(OWN" in rename
     wire = js[js.index("function wireRename("):js.index("function wireRename(") + 900]
     assert 'ev.key === "Escape"' in wire and "f.onsubmit" in wire and "[data-rename-cancel]" in wire
+    assert "renameDraft = input.value" in wire and "renameDraft ?? e.title" in js       # what was typed survives a redraw
+    assert "another graph was opened" in rows
     assert "!own.entry.renamed && " in js                                  # a reader's name survives a reload
     assert 'await lab("rename", { gid: id, title });' in add and "contributed, rename, labs };" in add
     lab_fns = re.search(r"_LAB_FNS = \{([^}]*)\}", (REPO / "site/worker.js").read_text()).group(1)
