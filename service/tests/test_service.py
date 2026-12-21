@@ -458,6 +458,38 @@ def test_only_the_graph_the_service_curated_for_the_user_can_be_contributed(tmp_
     assert not gh.calls
 
 
+def test_a_graph_curated_in_the_readers_browser_keeps_its_quotes_when_crossref_records_cc_by(tmp_path, monkeypatch):
+    """The service follows the licence rule of every route into the commons: for a graph curated in the reader's
+    browser it asks Crossref for the source's DOI (only the DOI) and keeps its quotes when the record gives the
+    published text CC BY or the public domain; under NonCommercial or NoDerivatives terms, or with no answer, it takes
+    the source as in copyright."""
+    gh = FakeGitHub()
+    (tmp_path / "browser").mkdir()
+    mine = json.loads(contributed_graph(tmp_path / "browser"))             # curated in the page, its quotes in it
+    commons.sources_of(mine)[0]["props"]["doi"] = "10.9999/browser.1"
+    svc, h, _ = finished_job(tmp_path, monkeypatch, gh)
+    asked = []
+
+    def crossref(licence):
+        def ask(doi):
+            asked.append(doi)
+            return json.dumps({"message": {"DOI": doi, "license": [{"URL": licence, "content-version": "vor"}]}})
+        return ask
+    req = lambda path: svc.route("POST", path, {}, h, json.dumps({"graph": mine, "curated_in_browser": True}).encode())
+    for licence, cls in (("https://creativecommons.org/licenses/by/4.0", "open"),
+                         ("https://creativecommons.org/licenses/by-nc-nd/4.0", "in_copyright")):
+        svc.registry = crossref(licence)
+        st, body, _ = req("/contribute/check")
+        assert st == 200 and body["new"]["class"] == cls, licence
+        assert (body["new"]["quotes"]["kept"] > 0) == (cls == "open") and asked[-1] == "10.9999/browser.1"
+    svc.registry = crossref("https://creativecommons.org/licenses/by/4.0")
+    st, body, _ = req("/contribute")
+    assert st == 201
+    pr = gh.pulls[0]["body"]
+    assert "**Rights.** open: https://creativecommons.org/licenses/by/4.0" in pr and "every quote kept" in pr
+    assert any("copper is the active phase" in t["content"] for t in gh.tree_body["tree"] if "/sources/" in t["path"])
+
+
 def test_a_graph_curated_in_the_readers_browser_is_contributed_with_their_login_and_no_quote(tmp_path, monkeypatch):
     """A reader who curated a PDF in the explorer with their own key contributes it signed in with GitHub: the service
     never read the source, so it takes it as in copyright, keeps no quote, and the pull request says how it was made."""

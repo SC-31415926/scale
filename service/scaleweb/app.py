@@ -27,7 +27,8 @@
 * ``POST /ask``                    ``{"graph": doc, "question": text}``: the question loop; signed in
   (a signed-in query, search or question credits the catal-commons sources its answer uses: usage.py)
 * ``POST /contribute/check``       ``{"graph": doc, "receipt": r}`` (or ``"curated_in_browser": true`` for a graph the
-                                   reader curated in the explorer with their own key, taken as in copyright): is its
+                                   reader curated in the explorer with their own key, its quotes kept only when
+                                   Crossref records it in the public domain or under CC BY): is its
                                    source in catal-commons on main, or in an
                                    open contribution, and what adding it would change; signed in
 * ``POST /contribute``             the same, then a pull request (the bot's, crediting the user) that adds it
@@ -48,7 +49,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from scale import __version__, commons, graphparts, pgraph
+from scale import __version__, commons, graphparts, pgraph, rights
 from scale.api import ScaleToolkit
 from scale.util import ScaleError, find_repo_root, load_doc, write_canonical
 
@@ -67,7 +68,8 @@ def anthropic_client():
 
 
 
-# The rights a graph curated in the reader's browser is contributed under: the service never read its source.
+# The rights a graph curated in the reader's browser is contributed under when Crossref does not record its source in
+# the public domain or under CC BY (commons.licence_check): the service never read the source.
 BROWSER_RIGHTS = {"class": "in_copyright", "licence": "not verified by the service",
                   "basis": "curated in the contributor's browser; the service did not read the source, so it is taken "
                            "as in copyright"}
@@ -75,8 +77,9 @@ BROWSER_RIGHTS = {"class": "in_copyright", "licence": "not verified by the servi
 
 class Service:
     def __init__(self, cfg: Config, client_factory=anthropic_client, repo: Path | None = None, run_inline: bool = False,
-                 github_request=github.http):
-        self.cfg, self.client_factory, self.github_request = cfg, client_factory, github_request
+                 github_request=github.http, registry=None):
+        # registry: a DOI -> Crossref's record of it, as text (intake.crossref); None reads no licence
+        self.cfg, self.client_factory, self.github_request, self.registry = cfg, client_factory, github_request, registry
         self.repo = Path(repo) if repo else find_repo_root()
         self.budget = auth.Budget(cfg)
         self.states = auth.Once()                     # OAuth states already used
@@ -265,11 +268,14 @@ class Service:
         graph = req["graph"]
         entry = auth.check_receipt(self.cfg, str(req.get("receipt") or ""), user, graph)
         # a graph the reader curated in their own browser, with their own model key, carries no receipt: the service
-        # never read its source, so it is taken as in copyright (no quote kept) and the pull request says how it was
-        # made; a person reviews it, as every contribution
+        # never read its source, so it keeps its quotes only when Crossref records the source in the public domain or
+        # under CC BY (commons.licence_check), and is otherwise taken as in copyright (no quote kept); the pull request
+        # says how it was made, and a person reviews it, as every contribution
         browser = entry is None and req.get("curated_in_browser") is True
         if browser:
-            entry = dict(BROWSER_RIGHTS)
+            src = next(iter(commons.sources_of(graph)), {})
+            entry = commons.licence_check(src, self.registry, datetime.date.today().isoformat())["rights"] \
+                or dict(BROWSER_RIGHTS)
         if entry is None:
             return 403, {"error": "only a graph this service curated for you, unchanged, or one you curated in your "
                                   "browser (curated_in_browser), can be contributed"}, {}
@@ -315,6 +321,7 @@ class Service:
         src = next(n for n in graph["nodes"] if n.get("label") == "Source")["props"]
         name = src.get("title") or src.get("name") or p["slug"]
         ref = f"doi:{src['doi']}" if src.get("doi") else p["slug"]
+        held = rights.commons_rights(entry)           # as the commons holds it (commons.contribute)
         title = f"catal-commons: add {name[:70]}{'…' if len(name) > 70 else ''} ({ref})"
         withheld = (f"{p['quotes']['withheld']} quotes withheld as sha256 and length (the source is {p['class']}: the "
                     "commons quotes no text of a source in copyright)" if p["quotes"]["withheld"]
@@ -336,12 +343,13 @@ class Service:
             "",
             (f"**Who.** Contributed by @{user}, who curated it in their own browser with their own model key, by the "
              "curate-corpus skill and `scale source check` run there against the PDF's text. The service never read "
-             "the source, so it takes it as in copyright and keeps no quote; check its values against the source."
+             "the source, so it keeps its quotes only when Crossref records it in the public domain or under CC BY "
+             "(the rights below), and takes it as in copyright otherwise; check its values against the source."
              if browser else
              f"**Who.** Contributed by @{user} through the SCALE web service. The model ({self.cfg.model}) curated it "
              "by the curate-corpus skill until `scale source check` passed, every quote found in the source's text."),
             "",
-            f"**Rights.** {entry.get('class')}: {entry.get('licence')} ({entry.get('basis')}); {withheld}.",
+            f"**Rights.** {held.get('class')}: {held.get('licence')} ({held.get('basis')}); {withheld}.",
             "",
             "**Checked.** The source is not in the commons on main (by DOI, identifier, text digest or title and "
             "year) nor in an open contribution; the commons builds and validates with it (`scale graph contribute`).",
@@ -518,7 +526,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--only", metavar="SHA256", help="with --recurate: only this kept source")
     p.add_argument("--dry-run", action="store_true", help="with --recurate: list what would be curated again")
     a = p.parse_args(argv)
-    svc = Service(Config.from_env())
+    from .intake import crossref
+    svc = Service(Config.from_env(), registry=crossref)
     if a.recurate:
         print(json.dumps(recurate(svc, a.only, a.dry_run), indent=1))
         return

@@ -448,23 +448,61 @@ def copyright_check(repo: str | Path) -> dict:
     return {"documents": rows, "problems": problems, "ok": not problems}
 
 
-# ---------------------------------------------------------------- a contributed source's licence, from its DOI
-# The licences under which catal-commons, whose records are CC-BY-4.0 (REUSE.toml), keeps a contributed source's text
-# verbatim: the public domain (CC0, the Public Domain Mark) and Creative Commons Attribution alone. NonCommercial,
-# NoDerivatives and ShareAlike terms do not pass through CC-BY-4.0, so a source under them stays in copyright there.
-REUSABLE = re.compile(r"creativecommons\.org/(licenses/by/|publicdomain/(zero|mark)/)", re.I)
+# ---------------------------------------------------------------- the licence rule of catal-commons
+# The licences under which catal-commons, whose records are CC-BY-4.0 (REUSE.toml), keeps a source's text verbatim:
+# Creative Commons Attribution alone, and the public domain (CC0, the Public Domain Mark), each as Crossref writes it (a
+# URL), as Unpaywall writes it (cc-by, cc0, public-domain) or as an SPDX id (CC-BY-4.0, CC0-1.0). NonCommercial,
+# NoDerivatives and ShareAlike terms do not pass through CC-BY-4.0, so a source under them is in copyright there. Every
+# route into the commons holds to it: the graph explorer and the commons intake through registry_rights, and
+# scale graph contribute and the web service through commons_rights (commons.contribute).
+CC_BY = re.compile(r"creativecommons\.org/licenses/by/|^cc[-_ ]?by([-_ ]?v?\d[\d.]*)?$", re.I)
+PUBLIC_DOMAIN = re.compile(r"creativecommons\.org/publicdomain/(zero|mark)/|^(cc[-_ ]?(0|zero)([-_ ]?v?\d[\d.]*)?|"
+                           r"public[-_ ]domain|pd)$", re.I)
 APPLIES = ("vor", "unspecified")    # a licence of the published text; not of a manuscript, nor for text mining only
 DOI = re.compile(r"10\.\d{4,9}/\S+")
+# the licence of a manuscript copy, as ``scale source start`` records the licence of an open copy that is not the
+# published text (Unpaywall's acceptedVersion or submittedVersion): "cc-by (accepted manuscript)"
+MANUSCRIPT = re.compile(r"\((accepted|submitted) manuscript\)$", re.I)
+CREATIVE_COMMONS = re.compile(r"creativecommons\.org/licenses/|^cc[-_ ]?by", re.I)
+
+
+def _parts(licence: str | None) -> list[str]:
+    return [p.strip() for p in str(licence or "").split(";") if p.strip()]
 
 
 def reusable_class(licence: str | None) -> str | None:
-    """``public_domain`` or ``open`` for a licence under which catal-commons keeps a source's text (``REUSABLE``);
-    None for any other. A list of licences (``; ``-separated, as a Source records them) needs each to be one."""
-    parts = [p.strip() for p in str(licence or "").split(";") if p.strip()]
-    found = [REUSABLE.search(p) for p in parts]
-    if not parts or not all(found):
+    """``public_domain`` or ``open`` for a licence under which catal-commons keeps a source's text (CC BY or the public
+    domain); None for any other. A list of licences (``; ``-separated, as a Source records them) needs each to be one,
+    and is ``public_domain`` only when each is. A manuscript copy's licence (``MANUSCRIPT``) is not the published
+    text's and is left out: alone, it makes nothing reusable."""
+    parts = [p for p in _parts(licence) if not MANUSCRIPT.search(p)]
+    if not parts or not all(CC_BY.search(p) or PUBLIC_DOMAIN.search(p) for p in parts):
         return None
-    return "public_domain" if all(m.group(2) for m in found) else "open"
+    return "public_domain" if all(PUBLIC_DOMAIN.search(p) for p in parts) else "open"
+
+
+def commons_rights(entry: dict) -> dict:
+    """The rights entry a source enters catal-commons with (``commons.contribute``, whatever route brought it): an
+    ``open`` source keeps its class only under a licence ``reusable_class`` accepts; under any other (NonCommercial,
+    NoDerivatives, ShareAlike, a licence not named, a manuscript copy's alone) it is taken as in copyright, its basis
+    saying why, so its quotes are withheld. A ``public_domain`` source is taken at its word (a person found it so: a
+    patent, a text published before 1931) unless it names a Creative Commons licence of its published text that is not
+    CC BY or the public domain (a CC0 and a CC BY-NC-ND listed together). The capped classes keep no quote in graphs/."""
+    if not isinstance(entry, dict):
+        return entry
+    cls, lic = entry.get("class"), entry.get("licence")
+    published = [p for p in _parts(lic) if not MANUSCRIPT.search(p)]
+    if cls == "open" and not reusable_class(lic):
+        why = (f"its licence ({lic}) is a manuscript copy's, not its published text's" if _parts(lic) and not published
+               else f"its licence ({lic or 'not named'}) is not CC BY or the public domain")
+    elif cls == "public_domain" and any(CREATIVE_COMMONS.search(p) and not (CC_BY.search(p) or PUBLIC_DOMAIN.search(p))
+                                        for p in published):
+        why = f"its licence ({lic}) names one that is not CC BY or the public domain"
+    else:
+        return entry
+    return {**entry, "class": "in_copyright",
+            "basis": f"{entry.get('basis') or cls}; {why}, the licences catal-commons' CC-BY-4.0 records can carry, so "
+                     "it is taken as in copyright there"}
 
 
 def doi_of(src: dict) -> str | None:
@@ -483,22 +521,30 @@ def _start(lic: dict) -> str | None:
     return "-".join(f"{p:02d}" if i else f"{p:04d}" for i, p in enumerate(nums)) or None
 
 
-def registry_rights(message: dict | None, doi: str, today: str) -> tuple[dict | None, str]:
-    """What a DOI's Crossref record (its ``message``) says of the source's rights for catal-commons: ``(entry, why)``.
-    The licences that count are those of the published text (``content-version`` vor or unspecified, ``APPLIES``) in
-    force on ``today`` (an ISO date); the entry is ``{class, licence, basis}`` when there is at least one and each is
-    one catal-commons keeps the text under (``REUSABLE``). Otherwise it is None (no licence, another licence, one for a
-    manuscript or for text mining only, one not yet in force) and the source is taken as in copyright; ``why`` says
-    which, in words for the contributor."""
-    if not isinstance(message, dict):
-        return None, "Crossref did not answer for its DOI"
-    applies = []
-    for x in message.get("license") or []:
-        url = str((x or {}).get("URL") or "").strip() if isinstance(x, dict) else ""
+def published_licences(message: dict | None, today: str) -> list[str]:
+    """The licences a DOI's Crossref record (its ``message``) gives the published text (``content-version`` vor or
+    unspecified, ``APPLIES``) in force on ``today`` (an ISO date), each once, in its order. A licence of the accepted
+    manuscript, one for text mining only, or one whose start is still to come is not the published text's."""
+    out: list[str] = []
+    for x in (message.get("license") or []) if isinstance(message, dict) else []:
+        url = str(x.get("URL") or "").strip() if isinstance(x, dict) else ""
         start = _start(x) if url else None
         if url and (x.get("content-version") or "unspecified") in APPLIES and not (start and start > today) \
-                and url not in applies:
-            applies.append(url)
+                and url not in out:
+            out.append(url)
+    return out
+
+
+def registry_rights(message: dict | None, doi: str, today: str) -> tuple[dict | None, str]:
+    """What a DOI's Crossref record (its ``message``) says of the source's rights for catal-commons: ``(entry, why)``.
+    The licences that count are those of the published text in force on ``today`` (``published_licences``); the entry
+    is ``{class, licence, basis}`` when there is at least one and each is one catal-commons keeps the text under
+    (``reusable_class``). Otherwise it is None (no licence, another licence, one for a manuscript or for text mining
+    only, one not yet in force) and the source is taken as in copyright; ``why`` says which, in words for the
+    contributor."""
+    if not isinstance(message, dict):
+        return None, "Crossref did not answer for its DOI"
+    applies = published_licences(message, today)
     if not applies:
         return None, "Crossref records no licence of its published text"
     lic = "; ".join(applies)

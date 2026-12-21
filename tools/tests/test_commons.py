@@ -6,6 +6,7 @@ import json
 import shutil
 
 import pytest
+import yaml
 
 from conftest import REPO
 from scale import commons, curate, graphparts, pgraph, rights
@@ -161,6 +162,25 @@ def test_the_command_reports_writes_and_refuses_a_second_time(tmp_path, folder, 
     capsys.readouterr()
     assert main(["graph", "contribute", str(g), "--to", str(folder)]) == 1
     assert "already in" in capsys.readouterr().out
+
+
+def test_the_command_line_holds_a_source_to_the_commons_licence_rule(tmp_path, folder, capsys):
+    """scale graph contribute (and the web service, with its receipt) bring a source with the rights entry its curation
+    recorded, which classes every Creative Commons licence as open. The commons holds it to the rule the explorer and
+    the intake follow (rights.commons_rights): under CC BY it keeps its quotes; under NonCommercial or NoDerivatives
+    terms it is taken as in copyright and keeps none, its basis saying why."""
+    w, g, sid = one_source(tmp_path, "a", doi="10.9999/a.1", licensed=True)
+    entry = rights.load_rights(w / "rights.yaml")[sid]
+    assert entry["class"] == "open" and commons.contribute(load_doc(g), folder, entry, REPO)["quotes"]["withheld"] == 0
+    nd = {**entry, "licence": "https://creativecommons.org/licenses/by-nc-nd/4.0/"}
+    assert curate.rights_class([nd["licence"]]) == "open"                  # the reader's own folder keeps its quotes
+    res = commons.contribute(load_doc(g), folder, nd, REPO)
+    assert res["class"] == "in_copyright" and res["quotes"]["kept"] == 0 and res["quotes"]["withheld"] > 0
+    held = rights.parse_rights(yaml.safe_load(res["files"]["rights.yaml"]), "rights.yaml")[res["source"]]
+    assert held["class"] == "in_copyright" and held["licence"] == nd["licence"] and "CC-BY-4.0" in held["basis"]
+    (w / "rights.yaml").write_text(dump_yaml({"sources": {sid: nd}}), encoding="utf-8")
+    assert main(["graph", "contribute", str(g), "--to", str(folder)]) == 0
+    assert "quotes kept 0" in capsys.readouterr().out
 
 
 def test_a_credited_contribution_joins_the_ledger_and_the_leaderboard_ranks_it(tmp_path, folder):
