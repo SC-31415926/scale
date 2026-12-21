@@ -205,6 +205,10 @@ def test_a_credited_contribution_joins_the_ledger_and_the_leaderboard_ranks_it(t
     assert [(b["rank"], b["github"], b["first"], b["last"]) for b in board] == [
         (1, "Ada", "2026-10-20", "2026-10-25"), (2, "bob", "2026-10-21", "2026-10-21")]
     assert board[0]["props"] == rows[0]["props"] + rows[2]["props"] and "sources" not in board[0]
+    assert {c["source"]: (c["title"], c["ref"], c["url"]) for c in board[0]["contributions"]} == {   # named by its paper
+        f"10.9999-{x}": (f"Copper catalysts for methanol synthesis, part {x[0]}", f"10.9999/{x}", f"https://doi.org/10.9999/{x}")
+        for x in ("a.1", "c.3")}
+    assert commons._names(folder, "no-such-part") == {"title": "no-such-part"}
     most = {k: max(b[k] for b in board) for k in commons.KEYS}
     assert board[0]["score"] == commons.score(board[0], most) and all(0 <= b["score"] <= 1 for b in board)
     ledger = folder / "contributors.yaml"                       # one rich paper outranks two thin ones

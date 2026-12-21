@@ -387,6 +387,8 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-board-sources th { color: var(--muted); font-weight: 600; }
 .gx-board-sources th:first-child, .gx-board-sources td:first-child, .gx-board-sources th:nth-child(2), .gx-board-sources td:nth-child(2) { text-align: left; }
 .gx-board-sources td:first-child { overflow-wrap: anywhere; }
+.gx-board-sources td:first-child a { display: block; }
+.gx-board-sources td:nth-child(2) { white-space: nowrap; }
 .gx-board-how { margin-top: 12px; font-size: 12px; }
 .gx-board-how summary { cursor: pointer; color: var(--muted); }
 .gx-board-how dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
