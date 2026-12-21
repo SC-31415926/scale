@@ -753,7 +753,7 @@ def test_a_readers_own_key_curates_a_pdf_in_the_browser_with_the_services_tools(
     assert "/compare/main...${encodeURIComponent(me.login)}:${encodeURIComponent(branch)}?expand=1" in tok
     assert "win.location = compare" in tok and 'gh("POST", `/repos/${REPO}/pulls`' not in tok and "watchForPullRequest(" in tok
     assert "e.origin !== from" in js and "e.data.nonce !== nonce" in js
-    assert "curated-download" not in js and "contrib-box" not in js and '["Visibility", visibilityText(e)],' in js
+    assert "curated-download" not in js and "contrib-box" not in js and '["Visibility", visibilityText(e)' in js
     # every graph's card has the same lines: no Saved row, no contribution link on the Visibility line (the row's
     # Catal-Commons link shows the pull request, the Unsaved dot whether it is downloaded)
     assert '["Saved",' not in js and '>contributed</a>' not in js
@@ -955,6 +955,22 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     # failing on its missing bundle.json; the card's Download says what its zip is and where the graph alone is
     assert "privateGraphIn(await readZip(new Uint8Array(await f.arrayBuffer())))" in js and "addUI.take([f]);" in js
     assert "next time, drop it there" in js and "Download to keep: one zip" in js
+    # the access choice says that only a public graph can be contributed, and that a private one can be made public
+    # later; Make public… on a private graph's card makes a public copy (pagelab.public_copy, allowed in the worker) of
+    # the sources the reader ticks, papers ticked first, a table or a merged graph left out unless ticked
+    html = (REPO / "site/index.html").read_text(encoding="utf-8")
+    worker = (REPO / "site/worker.js").read_text(encoding="utf-8")
+    assert "To contribute it to catal-commons later, choose Public:" in add and "Make public…" in add
+    # a new graph's project and lab are folded under Advanced, with defaults used when left alone or emptied; Team
+    # and Consortium, which those ids define, open it
+    assert '<details class="gx-add-advanced" id="add-advanced">' in add and "Contribute leaves them out" in add
+    assert '$("add-project").value.trim() || DEFAULT_PROJECT' in add and '$("add-contributor").value.trim() || DEFAULT_LAB' in add
+    assert '["project", "consortium"].includes(acc.value)) adv.open = true' in add
+    assert 'lab("public_copy", { gid: id, new_gid: nid, steps, title })' in add and '"public_copy"' in worker
+    assert 'what: "Paper"' in add and 'i, on: true, what: "Paper"' in add and 'on: false, what: "Data file"' in add
+    assert 'id="public-dialog"' in html and 'id="public-steps"' in html and "new public copy" in html
+    assert '["Visibility", visibilityText(e) + (L && accessKey(e) !== "public"' in js
+    assert 'data-make-public="${esc(L.id)}"' in js and "addUI.makePublic(b.dataset.makePublic)" in js
     assert "egressGate(levels, provider" in js and "async function modelHelp(" in js and "egressApprove(levels, provider" in js
     node = shutil.which("node")
     if not node:
