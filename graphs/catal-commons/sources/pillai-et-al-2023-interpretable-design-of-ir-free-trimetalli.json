@@ -2228,10 +2228,14 @@
       "id": "scale:commons/source/pillai-et-al-2023-interpretable-design-of-ir-free-trimetalli",
       "label": "Source",
       "props": {
-        "name": "pillai-et-al-2023-interpretable-design-of-ir-free-trimetalli",
+        "name": "Interpretable design of Ir-free trimetallic electrocatalysts for ammonia oxidation with graph neural networks",
         "kind": "article",
+        "doi": "10.1038/s41467-023-36322-5",
         "origin": "curated",
-        "title": "pillai-et-al-2023-interpretable-design-of-ir-free-trimetalli"
+        "title": "Interpretable design of Ir-free trimetallic electrocatalysts for ammonia oxidation with graph neural networks",
+        "url": "https://doi.org/10.1038/s41467-023-36322-5",
+        "venue": "Nature Communications",
+        "year": 2023
       }
     }
   ],
