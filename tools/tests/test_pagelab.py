@@ -176,6 +176,28 @@ def _rebuild(tmp_path, base, gid, monkeypatch):
     return (rebuilt / "graph.json").read_bytes()
 
 
+def test_a_private_graph_is_renamed_and_its_download_still_rebuilds_byte_for_byte(tmp_path, monkeypatch):
+    """The explorer's rename (the pencil on a private graph's card): the graph's title and its manifest's first command
+    change together, so the download names the graph anew and its commands still write it byte for byte; its id,
+    folder and records stay. An empty or overlong name, or a graph that is not there, is refused."""
+    base = tmp_path / "lab"
+    pagelab.new(base, "g1", PROJECT, LAB, "project", "CO2RR lab data", repo=REPO)
+    st = pagelab.stage(base, "g1", "thermal-tests.csv", b64(X / "thermal-tests.csv"))
+    pagelab.table(base, "g1", st["file"], ANSWERS["thermal-tests.csv"], write=True, repo=REPO)
+    before = load_doc(base / "g1/graph.json")
+    res = pagelab.rename(base, "g1", "  Thermal   tests, 2026 ", repo=REPO)
+    after = load_doc(base / "g1/graph.json")
+    assert res["title"] == after["graph"]["title"] == "Thermal tests, 2026" == res["manifest"]["graph"]["title"]
+    assert after["nodes"] == before["nodes"] and after["graph"]["graph_id"] == before["graph"]["graph_id"]
+    assert "--title 'Thermal tests, 2026'" in res["manifest"]["steps"][0]["command"]
+    assert _rebuild(tmp_path, base, "g1", monkeypatch) == (base / "g1/graph.json").read_bytes()
+    for bad, why in (("   ", "give the graph a name"), ("x" * 201, "at most 200")):
+        with pytest.raises(ScaleError, match=why):
+            pagelab.rename(base, "g1", bad, repo=REPO)
+    with pytest.raises(ScaleError, match="no private graph"):
+        pagelab.rename(base, "g9", "Anything", repo=REPO)
+
+
 def test_a_batch_of_a_paper_two_tables_and_a_graph_rebuilds_byte_for_byte(tmp_path, monkeypatch):
     base = tmp_path / "lab"
     pagelab.new(base, "topic", PROJECT, LAB, "project", "A topic together", repo=REPO)

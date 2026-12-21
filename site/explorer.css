@@ -587,6 +587,13 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-add-file .gx-link-btn { margin: 0 0 0 auto; }
 .gx-add-foot { position: sticky; bottom: -18px; margin: 12px -20px -18px; padding: 2px 20px 14px; background: var(--bg); border-top: 1px solid var(--line); }
 .gx-lab-dl { width: 22px; height: 22px; }
+/* the reader's own graph: its pencil, and its name as a field while it is edited */
+.gx-graph-edit { width: 22px; height: 22px; }
+.gx-graph-rename { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--active); }
+.gx-rename-in { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--fg); font: inherit; font-size: 12.5px; }
+.gx-rename-in:focus { outline: 2px solid color-mix(in oklab, var(--blue) 45%, transparent); outline-offset: 0; }
 .gx-add .gx-subtle { color: var(--muted); }
 .gx-add .gx-drop:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 .gx-add-preview { margin-top: 10px; }

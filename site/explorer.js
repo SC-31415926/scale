@@ -809,7 +809,7 @@ async function openOwn(entry, text, receipt = null, doc = null) {
 async function showOwn() {
   if (own.prUrl && /\/upload\//.test(own.prUrl)) { own.contributed = null; own.prUrl = ""; }   // by hand: GitHub alone knows
   // a graph curated before titles were concise carries its file's slug: give it its source's title
-  if (own.entry.from === "own-key" && !/\s/.test(own.entry.title)) own.entry.title = graphTitle("", own.doc || JSON.parse(own.text), own.entry.title);
+  if (own.entry.from === "own-key" && !own.entry.renamed && !/\s/.test(own.entry.title)) own.entry.title = graphTitle("", own.doc || JSON.parse(own.text), own.entry.title);
   await openGraph(own.entry, own.text, own.doc);
   G.receipt = own.receipt;
   renderGraphs();
@@ -1145,6 +1145,57 @@ const DOWNLOAD_ICON = `<svg viewBox="0 0 24 24" width="13" height="13" fill="non
 const labEntries = () => [...labs.values()].map((l) => l.entry);
 const allEntries = () => [...labEntries(), ...(own ? [own.entry] : []), ...manifest];
 function labOf(e) { return e && e.from === "lab" ? labs.get(e.id) : null; }
+// Renaming the reader's own graph (the pencil on its card, when it is open). A private graph made here (Add a source) is
+// renamed in its own file, the graph's title and its manifest (pagelab.rename), so its download and its contribution
+// carry the name; a graph curated or opened here is renamed in this list (kept with it in this tab), its file left as
+// it is, since the service's receipt signs a curated graph unchanged. The repository's graphs keep their names.
+const EDIT_ICON = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z M13.5 6.5l4 4"/></svg>`;
+let renaming = "";                                   // the id of the graph whose name is being edited
+const canRename = (e) => !!(labOf(e) || (own && e === own.entry));
+const editButton = (e) => `<button type="button" class="gx-icon-btn gx-graph-edit" data-rename-start="${esc(e.id)}" title="Rename this graph" aria-label="Rename ${esc(e.title)}">${EDIT_ICON}</button>`;
+async function renameGraph(e, title) {
+  title = String(title || "").replace(/\s+/g, " ").trim();
+  renaming = "";
+  if (!title || title === e.title) { renderGraphs(); return; }
+  const L = labOf(e);
+  try {
+    if (L) {
+      await addUI.rename(L.id, title);                 // the graph's file; its card re-renders from it
+      const B = G && (G.base || G);
+      if (B && B.entry === e && B.doc?.graph) B.doc.graph.title = title;   // what Contribute names it by
+    } else {
+      e.title = title;
+      e.renamed = true;                                // a name the reader gave stays through a reload
+      if (own.kept) own.kept = store.set(OWN, JSON.stringify({ entry: own.entry, text: own.text, receipt: own.receipt,
+        ...(own.contributed ? { contributed: own.contributed, prUrl: own.prUrl } : {}) }));
+    }
+    status(`Renamed: ${title}${L ? "" : " (in this list; the graph's file is unchanged)"}.`);
+  } catch (err) { status(`Not renamed: ${err.message}`); }
+  renderGraphs();
+}
+function renameRow(e, c, open) {                      // the card's title line as a name to edit
+  return `<div role="listitem" class="gx-graph-row" style="--dot:${c}"><form class="gx-graph-rename" data-rename="${esc(e.id)}">
+      <span class="gx-graph-dot"></span><input type="text" class="gx-rename-in" value="${esc(e.title)}" maxlength="200" required aria-label="The graph's name">
+      <button type="submit" class="gx-btn gx-btn-tiny">Save</button><button type="button" class="gx-btn gx-btn-tiny" data-rename-cancel>Cancel</button></form>`
+    + `${open ? details() : ""}</div>`;
+}
+function wireRename() {
+  $("graphs").querySelectorAll("[data-rename-start]").forEach((b) => (b.onclick = (ev) => {
+    ev.stopPropagation();
+    renaming = b.dataset.renameStart;
+    renderGraphs();
+  }));
+  const f = $("graphs").querySelector("form[data-rename]");
+  if (!f) return;
+  const e = allEntries().find((x) => x.id === f.dataset.rename), input = f.querySelector("input");
+  if (!e) { renaming = ""; return; }
+  const cancel = () => { renaming = ""; renderGraphs(); };
+  f.onsubmit = (ev) => { ev.preventDefault(); renameGraph(e, input.value); };
+  f.querySelector("[data-rename-cancel]").onclick = cancel;
+  input.onkeydown = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); cancel(); } };
+  input.focus();
+  input.select();
+}
 // The private graphs not downloaded, said once above the list: they live in this tab and the browser's storage only.
 function renderUnsaved() {
   const n = unsaved(), cut = [...labs.values()].find((l) => l.interrupted);
@@ -1175,14 +1226,16 @@ function renderGraphs() {
   $("graphs").innerHTML = list.map((e) => {
     const shown = nth.has(e) ? `(${nth.get(e)}) ${e.title}` : e.title;   // first, where a cut title still shows it
     const [, c] = originOf(e), active = G && G.entry === e, open = active && !folded;
+    if (renaming === e.id && canRename(e)) return renameRow(e, c, open);
     const mineRow = own && e === own.entry, sent = mineRow && sentToCommons(), L = labOf(e);
+    const edit = active && canRename(e) ? editButton(e) : "";
     // a private graph: its download, its Unsaved state beside its origin (never instead of it); a public local graph: its
     // Contribute, or the catal-commons link once sent
     const labContrib = L && active && canContribute(e) && GH_LOGIN ? (L.prUrl
       ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(L.prUrl)}" target="_blank" rel="noopener" title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>`
       : contribButton(true)) : "";
-    const action = L ? `${labContrib}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download to keep: one zip (the graph, its mappings, its sources and a manifest) that Add a source reopens as this private graph; for the graph alone as JSON, use the canvas's Download menu" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${originBadge(e, !L.saved)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
-        title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>` : (canContribute(e) ? contribButton() : "") + originBadge(e)) : "";
+    const action = L ? `${labContrib}${edit}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download to keep: one zip (the graph, its mappings, its sources and a manifest) that Add a source reopens as this private graph; for the graph alone as JSON, use the canvas's Download menu" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${originBadge(e, !L.saved)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
+        title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>${edit}` : (canContribute(e) ? contribButton() : "") + edit + originBadge(e)) : "";
     return `<div role="listitem" class="gx-graph-row${action ? " has-action" : ""}" style="--dot:${c}"><button class="gx-graph-item${active ? " is-active" : ""}" type="button" data-id="${esc(e.id)}" title="${esc(shown)}"
         aria-expanded="${open}"><span class="gx-graph-caret">${CARET}</span><span class="gx-graph-dot"></span>
         <span class="gx-graph-title">${esc(shown)}</span>${action ? "" : originBadge(e)}</button>`
@@ -1194,6 +1247,7 @@ function renderGraphs() {
     r.querySelector(".gx-graph-item").style.paddingRight = `${r.querySelector(".gx-graph-actions").offsetWidth + 17}px`;
   });
   wireContrib();
+  wireRename();
   $("graphs").querySelectorAll("[data-download]").forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); addUI.download(b.dataset.download); }));
   $("graphs").querySelectorAll("[data-make-public]").forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); addUI.makePublic(b.dataset.makePublic); }));
   const gs = $("graph-show");
