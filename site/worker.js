@@ -47,8 +47,15 @@ def curate_start(args_json):
     shutil.rmtree(base, ignore_errors=True)
     base.mkdir()
     (base / a["name"]).write_text(a["text"], encoding="utf-8")
+    crossref = a.get("crossref")              # the page asked Crossref for the DOI (this worker has no network)
+    def _get(url, headers=None):
+        if crossref and "api.crossref.org" in url:
+            return crossref.encode("utf-8")
+        raise _ScaleError("no network in this worker")
     started = curate.start(base / "source", text=base / a["name"], version=a.get("version") or None,
-                           stewardship=a.get("stewardship") or None)   # a private graph's, when it goes into one
+                           stewardship=a.get("stewardship") or None,   # a private graph's, when it goes into one
+                           doi=a.get("doi") or None, text_sha256=a.get("pdf_sha256") or None,
+                           get=_get, lookup_optional=True)
     _cur = CurationTools(base / "source", where="a web page, in the reader's browser")
     return json.dumps({"started": started, "source": _cur.info, "system": _cur.system(), "first": _cur.first(),
                        "tools": _cur.definitions()}, default=str)
@@ -163,7 +170,8 @@ onmessage = async (e) => {
     } else if (op === "table") {
       postMessage({ id, ok: true, result: JSON.parse(self.plotTable(JSON.stringify(e.data.args || {}))) });
     } else if (op === "curate_start") {
-      postMessage({ id, ok: true, result: JSON.parse(self.curate.start(JSON.stringify({ text: e.data.text, name: e.data.name, version: e.data.version || "", stewardship: e.data.stewardship || null }))) });
+      postMessage({ id, ok: true, result: JSON.parse(self.curate.start(JSON.stringify({ text: e.data.text, name: e.data.name, version: e.data.version || "", stewardship: e.data.stewardship || null,
+        doi: e.data.doi || null, crossref: e.data.crossref || null, pdf_sha256: e.data.pdf_sha256 || null }))) });
     } else if (op === "curate_call") {
       postMessage({ id, ok: true, result: self.curate.call(e.data.tool, JSON.stringify(e.data.args || {})) });
     } else if (op === "contribution") {

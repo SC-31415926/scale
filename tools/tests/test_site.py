@@ -941,6 +941,16 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     # graph chosen; a download reopens as a private graph; a changed reading asks again what was confirmed
     assert "env.key()" in add and "with your key, and to no" in add and "curateCore(file, el, bound)" in js
     assert "privateGraphIn(await readZip(" in add and "function reconfirm()" in add
+    # what a curated paper is: its DOI read from its first pages, confirmed by Crossref (only the DOI sent), and its
+    # PDF's sha256, given to curate.start in the worker (which has no network: the page's Crossref answer is handed
+    # in); the Done card says what the paper is known by, and Contribute warns once about a paper catal-commons could
+    # not recognize again (commons.unidentified)
+    worker_js = (REPO / "site/worker.js").read_text(encoding="utf-8")
+    assert "function doiCandidates(text)" in js and "async function identifySource(text)" in js and "api.crossref.org/works/" in js
+    assert "...(who.doi ? { doi: who.doi } : {})" in js and "pdf_sha256: await fileSha256(f)" in js
+    assert 'doi=a.get("doi") or None, text_sha256=a.get("pdf_sha256") or None' in worker_js and "lookup_optional=True" in worker_js
+    assert "doi: e.data.doi || null, crossref: e.data.crossref || null, pdf_sha256: e.data.pdf_sha256 || null" in worker_js
+    assert "function unrecognizable(doc)" in js and "${identityLine(doc)}" in js and "Press Contribute again to contribute anyway" in js
     # Open a graph or bundle hands a private graph's download to Add a source, which reopens it, and says so, instead of
     # failing on its missing bundle.json; the card's Download says what its zip is and where the graph alone is
     assert "privateGraphIn(await readZip(new Uint8Array(await f.arrayBuffer())))" in js and "addUI.take([f]);" in js
