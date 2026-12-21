@@ -266,6 +266,68 @@ def test_a_contribution_waiting_in_incoming_needs_no_rights_entry_but_keeps_no_q
     assert not rights.awaiting_intake("g/incoming/deeper/paper.json", "g/rights.yaml")
 
 
+def _lic(url, version="vor", start=(2024, 11, 29)):
+    """One entry of a Crossref record's ``license`` list, as Crossref writes it."""
+    return {"URL": url, "content-version": version, "delay-in-days": 0, "start": {"date-parts": [list(start)]}}
+
+
+CC_BY, BY_NC_ND = "https://creativecommons.org/licenses/by/4.0", "https://creativecommons.org/licenses/by-nc-nd/4.0"
+
+
+def test_a_dois_crossref_record_lets_catal_commons_keep_quotes_only_under_cc_by_or_the_public_domain():
+    """catal-commons's records are CC-BY-4.0, so it keeps a contributed source's text only under a licence that passes
+    through it: the public domain or CC BY, for the published text (not a manuscript, nor text mining alone), in force
+    today. Any other record, or none, leaves the source in copyright, and says why."""
+    today, doi = "2026-12-21", "10.9999/x.1"
+    def rr(*lics):
+        return rights.registry_rights({"DOI": doi, "license": list(lics)}, doi, today)
+    entry, why = rr(_lic(CC_BY, "tdm"), _lic(CC_BY))                          # as Springer Nature writes it
+    assert entry == {"class": "open", "licence": CC_BY,
+                     "basis": f"the licence Crossref records with the DOI ({doi}) for the published text, read on {today}"}
+    assert why == f"Crossref records {CC_BY} for its published text"
+    assert rr(_lic("https://creativecommons.org/publicdomain/zero/1.0/"))[0]["class"] == "public_domain"
+    assert rr({"URL": CC_BY})[0]["class"] == "open"                         # no version stated: it applies
+    for lics, said in (([_lic(BY_NC_ND, "tdm"), _lic(BY_NC_ND)], f"Crossref records {BY_NC_ND} for its published text, "
+                                                                  "not the public domain or CC BY"),
+                       ([_lic("https://creativecommons.org/licenses/by-sa/4.0/")], "not the public domain or CC BY"),
+                       ([_lic(CC_BY), _lic(BY_NC_ND)], "not the public domain or CC BY"),     # one of two: not enough
+                       ([_lic("https://www.elsevier.com/tdm/userlicense/1.0/", "tdm"), _lic(CC_BY, "tdm")],
+                        "Crossref records no licence of its published text"),
+                       ([_lic(CC_BY, "am")], "Crossref records no licence of its published text"),   # a manuscript's
+                       ([_lic(CC_BY, start=(2027, 6, 1))], "Crossref records no licence of its published text"),  # embargo
+                       ([], "Crossref records no licence of its published text")):
+        entry, why = rr(*lics)
+        assert entry is None and said in why, lics
+    assert rights.registry_rights(None, doi, today) == (None, "Crossref did not answer for its DOI")
+    assert rights.reusable_class(f"{CC_BY}; https://creativecommons.org/publicdomain/mark/1.0/") == "open"
+    assert rights.reusable_class("CC-BY-4.0") is None and rights.reusable_class("") is None    # a URL, as Crossref gives
+    assert rights.doi_of({"props": {"identifiers": {"doi": "https://doi.org/10.1038/S41467-024-54590-7."}}}) \
+        == "10.1038/s41467-024-54590-7"
+
+
+def test_a_contribution_waiting_in_incoming_keeps_its_quotes_when_it_states_cc_by_with_a_doi(tmp_path):
+    """The graph explorer's Contribute keeps a source's quotes when Crossref records it under CC BY, and its Source then
+    states that licence: the checks on its pull request hold it to the licence it states, which the intake reads again
+    from Crossref before folding it in. A licence that is not CC BY or public domain, or one stated without a DOI, is
+    held as before: in copyright, no quote kept."""
+    repo = tmp_path / "repo"
+    (repo / "g/incoming").mkdir(parents=True)
+    (repo / "g/rights.yaml").write_text(dump_yaml({"limits": {"quote_chars": 0, "source_chars": 0}, "sources": {}}))
+    doc = _doc([(PAPER, TEXT[0:40], True)])
+    def stating(**props):
+        d = json.loads(json.dumps(doc))
+        d["nodes"] = [{**n, "props": {**n["props"], **props}} if n["id"] == PAPER else n for n in d["nodes"]]
+        return d
+    write_canonical(repo / "g/incoming/paper.json", stating(doi="10.9999/x.1", licence=CC_BY))
+    assert rights.copyright_check(repo)["problems"] == []
+    for claim in ({"doi": "10.9999/x.1", "licence": BY_NC_ND}, {"licence": CC_BY}, {"doi": "10.9999/x.1"}):
+        write_canonical(repo / "g/incoming/paper.json", stating(**claim))
+        assert rights.copyright_check(repo)["problems"][-1] == f"g/incoming/paper.json: {PAPER}: 40 distinct quoted characters; the cap is 0", claim
+    (repo / "g/incoming/paper.json").unlink()
+    write_canonical(repo / "g/other/paper.json", stating(doi="10.9999/x.1", licence=CC_BY))    # elsewhere: an entry
+    assert f"g/other/paper.json: source {PAPER} has no entry in g/rights.yaml" in rights.copyright_check(repo)["problems"]
+
+
 def test_mixed_documents_are_held_to_the_cap_and_synthetic_examples_are_not(tmp_path, capsys):
     repo = tmp_path / "repo"
     (repo / "x").mkdir(parents=True)

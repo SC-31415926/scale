@@ -1,6 +1,7 @@
 """The repository's intake of a graph contributed by pull request, run by ``.github/workflows/commons-intake.yml``.
 
-The graph explorer's *Contribute* (with no web service running) downloads the reader's graph, its quotes withheld, and
+The graph explorer's *Contribute* (with no web service running) downloads the reader's graph, its quotes withheld
+unless Crossref records its source in the public domain or under CC BY (``commons.contribution``), and
 opens GitHub's upload page for ``graphs/catal-commons/incoming/``; signed in with GitHub, it commits one file per source
 of the reader's graph to a branch of their fork and opens GitHub's pull request page. Either way GitHub opens the pull
 request under the reader's own login, which is their credit. This intake then, for that pull request:
@@ -11,8 +12,11 @@ request under the reader's own login, which is their credit. This intake then, f
 2. folds them into catal-commons one after the other in one working copy of the commons with ``scale graph
    contribute`` (``commons.contribute``, each result written before the next is folded, ``commons.write``), crediting
    the pull request's author: so a shared record (a species, a reaction) an earlier source added is matched by the later
-   ones and its evidence grows, instead of being added again. Each source is taken as in copyright (``RIGHTS``), so no
-   quote is kept, and the commons must build and validate with it; a source the commons holds (on main, or from an
+   ones and its evidence grows, instead of being added again. Each source's licence is read from the Crossref record
+   of its DOI (``crossref``, the intake's one request outside GitHub; only the DOI is sent): a source of the public
+   domain or under CC BY for its published text keeps its quotes (``commons.licence_check``); any other, one without a
+   DOI, or one Crossref does not answer for is taken as in copyright (``RIGHTS``), so no quote is kept, whatever
+   licence the graph states. The commons must build and validate with it; a source the commons holds (on main, or from an
    earlier file of the same pull request), or that an open contribution proposes, is said and not added again; one
    that does not fold is said with the reason, and the others still fold;
 3. opens ONE fold pull request with every source it folded (a ``contrib/<slug>`` branch for one source,
@@ -45,10 +49,17 @@ from .github import BRANCH_PREFIX, RAW, Repo, http
 COMMONS = "graphs/catal-commons"
 INCOMING = re.compile(rf"{COMMONS}/incoming/[A-Za-z0-9][A-Za-z0-9._ ()-]{{0,150}}\.json")
 MAX_BYTES = 100 * 2**20                            # GitHub refuses a file larger than 100 MiB
-# A graph contributed by pull request: nobody verified its source's licence, so it is taken as in copyright.
+# A graph contributed by pull request whose source's licence Crossref does not record as public domain or CC BY (or
+# that names no DOI): it is taken as in copyright.
 RIGHTS = {"class": "in_copyright", "licence": "not verified",
           "basis": "contributed by pull request from a reader's own curation; the source's licence was not verified, so "
                    "it is taken as in copyright"}
+
+
+def crossref(doi: str) -> str:
+    """Crossref's record of a DOI, as text: the one request the intake sends outside GitHub, the DOI alone."""
+    from scale import curate
+    return curate.fetch(curate.CROSSREF + urllib.parse.quote(doi), {"Accept": "application/json"}).decode("utf-8")
 
 
 def _comment(repo: Repo, pr: int, body: str) -> None:
@@ -93,6 +104,27 @@ def _name(doc: dict, slug: str) -> str:
     return src.get("title") or (doc.get("graph") or {}).get("title") or slug
 
 
+def _quotes_text(folded: list[tuple[str, dict, dict]], withheld: int) -> str:
+    """The fold pull request's word on quotes: those kept, under the licence Crossref records for the source, and
+    those withheld, the source taken as in copyright."""
+    open_ = [r for _, _, r in folded if (r.get("licence") or {}).get("rights")]
+    rest = len(folded) - len(open_)
+    out = "**Quotes.** "
+    if open_:
+        kept = sum(r["quotes"]["kept"] for r in open_)
+        out += (f"Crossref records {'the source' if len(folded) == 1 else f'{len(open_)} of the sources'} in the public "
+                f"domain or under CC BY for the published text (`rights.yaml` gives the licence and its basis; check it on "
+                f"the article), so {kept} quotes are kept. ")
+    if rest:
+        out += (f"{'For the other' if open_ else 'For the'} source{'s' if rest > 1 else ''}, Crossref records no "
+                "public-domain or CC BY licence of the published text (or the source names no DOI, or Crossref did not "
+                f"answer), so {'each is' if rest > 1 else 'it is'} taken as in copyright: "
+                f"{withheld} quotes are withheld as sha256 and length{'' if open_ else ', none kept'} (a source in the "
+                "public domain or under an open licence can have its quotes restored by a person who records its "
+                "rights: `scale evidence rehydrate`).")
+    return out.rstrip()
+
+
 def _fold_text(author: str, pr: int, folded: list[tuple[str, dict, dict]], skipped: list[str]) -> tuple[str, str]:
     """The fold pull request's title and description: what it adds in all and source by source, who contributed it,
     what was not folded, and what the reviewer checks."""
@@ -119,10 +151,9 @@ def _fold_text(author: str, pr: int, folded: list[tuple[str, dict, dict]], skipp
         f"and {shared_ev} shared records with new evidence, {'each' if len(folded) > 1 else 'the'} source's entry in "
         f"`rights.yaml`, and the contribution{'s' if len(folded) > 1 else ''} in `contributors.yaml` (the leaderboard).",
         "",
-        f"**Who.** Contributed by @{author} in #{pr}, from their own curation. The sources' licences were not verified, "
-        f"so each is taken as in copyright: {withheld} quotes are withheld as sha256 and length, none kept (a source in "
-        "the public domain or under an open licence can have its quotes restored by a person who records its rights: "
-        "`scale evidence rehydrate`). Check its values against the sources.",
+        f"**Who.** Contributed by @{author} in #{pr}, from their own curation. Check its values against the sources.",
+        "",
+        _quotes_text(folded, withheld),
         "",
         f"**Repeats discarded.** {rep_records} shared records, {rep_links} links and {rep_values} values catal-commons "
         "holds already" + (" (or an earlier source of this contribution added)" if len(folded) > 1 else "") + "."
@@ -153,9 +184,10 @@ def _fold_text(author: str, pr: int, folded: list[tuple[str, dict, dict]], skipp
 
 
 def intake(pr_number: int, repo_name: str, read_token: str, bot_token: str = "", repo_root: Path | None = None,
-           request: Callable = http, today: str | None = None) -> dict:
+           request: Callable = http, today: str | None = None, registry: Callable[[str], str] | None = None) -> dict:
     """Fold the graphs a pull request contributes into catal-commons, all in one fold pull request (module
-    docstring); returns what was done: ``{state, opened, lines, sources: [{file, outcome, ...}]}``."""
+    docstring); returns what was done: ``{state, opened, lines, sources: [{file, outcome, ...}]}``. ``registry`` asks
+    Crossref for a DOI (``crossref``); without it no licence is read, and every source is taken as in copyright."""
     repo_root = Path(repo_root) if repo_root else find_repo_root()
     today = today or datetime.date.today().isoformat()
     reader = Repo(repo_name, read_token, COMMONS, request)
@@ -175,8 +207,10 @@ def intake(pr_number: int, repo_name: str, read_token: str, bot_token: str = "",
         proposed = reader.open_contributions()
         mine: dict[str, str] = {}                    # a part this contribution added: its file -> the incoming file
         for path, doc in graphs:
+            licence = commons.licence_check(commons.sources_of(doc)[0], registry, today)
             try:
-                res = commons.contribute(doc, d, dict(RIGHTS), repo_root, contributor=author, on=today)
+                res = commons.contribute(doc, d, licence["rights"] or dict(RIGHTS), repo_root, contributor=author,
+                                         on=today)
             except ScaleError as e:
                 lines.append(f"- `{path}`: not folded: {e}")
                 skipped.append(lines[-1])
@@ -197,16 +231,20 @@ def intake(pr_number: int, repo_name: str, read_token: str, bot_token: str = "",
             commons.write(res, d)                    # the next source is folded into the commons with this one in it
             files.update(res["files"])               # shared.json, rights.yaml, contributors.yaml: the latest holds all
             mine[next(f for f in res["files"] if f.endswith(f"sources/{res['slug']}.json"))] = path
+            res["licence"] = licence                 # what Crossref said, for the fold pull request
             folded.append((path, doc, res))
             report.append({"file": path, "outcome": "added", "source": res["source"], "slug": res["slug"],
                            "records": res["records"], "shared_added": len(res["shared_added"]),
                            "shared_with_new_evidence": len(res["shared_with_new_evidence"]),
                            "repeats": {"records": len(res["repeats"]["records"]), "links": res["repeats"]["links"],
                                        "values": res["repeats"]["values"]},
-                           "conflicts": len(res["conflicts"]), "quotes_withheld": res["quotes"]["withheld"]})
+                           "conflicts": len(res["conflicts"]), "class": res["class"],
+                           "quotes_kept": res["quotes"]["kept"], "quotes_withheld": res["quotes"]["withheld"]})
             lines.append(f"- `{path}`: " + ("would add" if not bot_token else "adds")
                          + f" `{res['source']}`, {res['records']['triples']} triples ({res['records']['nodes']} records, "
-                         f"{res['records']['links']} links), crediting @{author}.")
+                         f"{res['records']['links']} links), crediting @{author}; "
+                         + (f"its {res['quotes']['kept']} quotes kept: {licence['why']}." if licence["rights"]
+                            else f"its quotes withheld: {licence['why']}."))
         if folded and bot_token:
             title, body = _fold_text(author, pr_number, folded, skipped)
             branch = f"{BRANCH_PREFIX}{folded[0][2]['slug']}" if len(folded) == 1 else f"{BRANCH_PREFIX}pr-{pr_number}"
@@ -242,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pr", type=int, required=True)
     ap.add_argument("--repo", required=True)
     a = ap.parse_args(argv)
-    res = intake(a.pr, a.repo, os.environ["GITHUB_TOKEN"], os.environ.get("SCALE_COMMONS_TOKEN", ""))
+    res = intake(a.pr, a.repo, os.environ["GITHUB_TOKEN"], os.environ.get("SCALE_COMMONS_TOKEN", ""), registry=crossref)
     print(json.dumps(res, indent=1))
     return 0
 

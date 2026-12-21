@@ -1017,6 +1017,51 @@ def test_a_graph_contributed_by_pull_request_is_folded_by_the_bots_pull_request_
     assert "**Not recognizable if contributed again.**" in pr["body"]
 
 
+def test_the_intake_keeps_the_quotes_of_a_source_crossref_records_under_cc_by_whatever_the_graph_states(tmp_path):
+    """The intake reads each source's licence from the Crossref record of its DOI itself (only the DOI is sent): a
+    source Crossref records under CC BY for its published text keeps its quotes, and its rights entry says so with
+    its basis. The licence the contributed graph states counts for nothing: under another licence, or when Crossref
+    does not answer, the source is taken as in copyright and no quote is kept."""
+    import yaml
+    from scaleweb import intake
+    cc_by = "https://creativecommons.org/licenses/by/4.0"
+    doc = json.loads(contributed_graph(tmp_path))
+    commons.sources_of(doc)[0]["props"].update({"doi": "10.9999/paper.1", "licence": cc_by})    # as the explorer writes it
+    text, asked = json.dumps(doc), []
+
+    def crossref(licence):
+        def ask(doi):
+            asked.append(doi)
+            return json.dumps({"message": {"DOI": doi, "license": [{"URL": licence, "content-version": "vor"}]}})
+        return ask
+
+    def offline(doi):
+        raise OSError("Crossref unreachable")
+
+    gh = IntakeGitHub(text)
+    out = intake.intake(7, "trace-ai-org/scale", "read-token", "bot-token", repo_root=REPO, request=gh,
+                        today="2026-12-21", registry=crossref(cc_by))
+    assert asked == ["10.9999/paper.1"] and out["state"] == "folded"
+    got = out["sources"][0]
+    assert got["class"] == "open" and got["quotes_kept"] > 0 and got["quotes_withheld"] == 0
+    written = {t["path"]: t["content"] for t in gh.tree_body["tree"]}
+    assert any("copper is the active phase" in t for p, t in written.items() if "/sources/" in p)
+    entry = yaml.safe_load(written["graphs/catal-commons/rights.yaml"])["sources"][got["source"]]
+    assert entry["class"] == "open" and entry["licence"] == cc_by and "(10.9999/paper.1)" in entry["basis"]
+    body = gh.pulls[0]["body"]
+    assert f"{got['quotes_kept']} quotes are kept" in body and "none kept" not in body
+    assert f"quotes kept: Crossref records {cc_by}" in gh.comments[-1][1]
+    for registry, why in ((crossref("https://creativecommons.org/licenses/by-nc-nd/4.0"), "not the public domain or CC BY"),
+                          (offline, "Crossref did not answer"), (None, "Crossref did not answer")):
+        gh = IntakeGitHub(text)
+        out = intake.intake(7, "trace-ai-org/scale", "read-token", "bot-token", repo_root=REPO, request=gh,
+                            today="2026-12-21", registry=registry)
+        written = {t["path"]: t["content"] for t in gh.tree_body["tree"]}
+        assert out["sources"][0]["class"] == "in_copyright" and out["sources"][0]["quotes_kept"] == 0
+        assert not any("copper is the active phase" in t for t in written.values())
+        assert "none kept" in gh.pulls[0]["body"] and why in gh.comments[-1][1]
+
+
 def test_the_intake_refuses_anything_but_a_graph_under_incoming(tmp_path):
     from scaleweb import intake
     for text, path in (("{}", "graphs/catal-commons/incoming/x.json"), (contributed_graph(tmp_path), "tools/evil.py"),

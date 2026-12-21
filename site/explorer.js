@@ -464,16 +464,33 @@ function doiCandidates(text) {
   return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d).slice(0, 3);
 }
 const letters = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+async function crossrefRecord(doi) {               // Crossref's answer for a DOI, as text (only the DOI is sent); null
+  try {                                            // when offline, blocked or unknown
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+    const r = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, { signal: ctl.signal, headers: { Accept: "application/json" } });
+    clearTimeout(t);
+    return r.ok ? await r.text() : null;
+  } catch { return null; }
+}
+// The Crossref records of a graph's sources, {doi: Crossref's answer}, for the contribution (tools/commons.py
+// contribution): a source Crossref records in the public domain or under CC BY for its published text keeps its quotes,
+// and the intake reads the record again before folding it in. Only the DOIs are sent, four at a time; a source without
+// a DOI, or one Crossref does not answer for, is left out, and its quotes are withheld. A DOI as rights.doi_of reads it.
+const DOI_IN = /10\.\d{4,9}\/\S+/;
+async function licenceRecords(doc) {
+  const doiOf = (p) => [p?.doi, p?.identifiers?.doi].map((v) => (String(v || "").match(DOI_IN) || [""])[0]).find(Boolean);
+  const dois = [...new Set((doc.nodes || []).filter((n) => n.label === "Source")
+    .map((n) => (doiOf(n.props) || "").toLowerCase().replace(/\.+$/, "")).filter(Boolean))];
+  const out = {};
+  for (let i = 0; i < dois.length; i += 4) {
+    await Promise.all(dois.slice(i, i + 4).map(async (doi) => { const body = await crossrefRecord(doi); if (body) out[doi] = body; }));
+  }
+  return out;
+}
 async function identifySource(text) {
   for (const doi of doiCandidates(text)) {
-    let body = null;
-    try {
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
-      const r = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, { signal: ctl.signal, headers: { Accept: "application/json" } });
-      clearTimeout(t);
-      if (r.ok) body = await r.text();
-    } catch { /* offline, blocked: the DOI alone, unconfirmed */ }
-    if (!body) return { doi, crossref: null, confirmed: false };
+    const body = await crossrefRecord(doi);
+    if (!body) return { doi, crossref: null, confirmed: false };   // offline, blocked: the DOI alone, unconfirmed
     let title = "";
     try { title = (JSON.parse(body).message?.title || [""])[0]; } catch { /* not Crossref's answer */ }
     const head = letters(text.split(/\[page 3\]/)[0]);
@@ -818,7 +835,7 @@ let contribBusy = false;
 const sentToCommons = () => !!(own?.contributed && own.prUrl && !/\/upload\//.test(own.prUrl));
 function contribButton(lab = false) {            // on a public local graph's title line, before its badge
   if (lab) return `<button type="button" class="gx-graph-contrib" id="contrib-go"${contribBusy ? ' aria-disabled="true"' : ""}
-    title="Sign in with GitHub, and a pull request to catal-commons opens with this graph attached, one file per source, every quote withheld, under your login (your credit), for a person to review">${contribBusy ? "Contributing…" : "Contribute"}</button>`;
+    title="Sign in with GitHub, and a pull request to catal-commons opens with this graph attached, one file per source (its quotes withheld unless Crossref records the source in the public domain or under CC BY), under your login (your credit), for a person to review">${contribBusy ? "Contributing…" : "Contribute"}</button>`;
   if (!own || (own.entry.from !== "own-key" && !own.receipt && !own.contributed)) return "";
   if (sentToCommons()) return "";                // its label says catal-commons now, linking the pull request
   if (!SERVICE) return `<button type="button" class="gx-graph-contrib" id="contrib-go"${contribBusy ? ' aria-disabled="true"' : ""}
@@ -853,7 +870,8 @@ function contributed(html, url = "", lab = null) {   // the outcome, the card's 
   renderGraphs();
 }
 // Without the service, a contribution is a pull request the reader opens on GitHub: the page downloads the graph with
-// every quote withheld (the repository keeps no text of a source in copyright) and opens GitHub's upload page for
+// its quotes withheld unless Crossref records its source in the public domain or under CC BY (the repository keeps no
+// text of a source in copyright, nor under terms its CC-BY-4.0 records cannot carry) and opens GitHub's upload page for
 // graphs/catal-commons/incoming/; GitHub forks the repository and opens the pull request under the reader's login,
 // their credit. The commons intake (.github/workflows/commons-intake.yml) folds it into catal-commons and opens the
 // fold pull request for a person to review.
@@ -864,14 +882,16 @@ async function contributeOnGitHub() {
   if (tab) tab.opener = null;                                                                             // blocker stops it
   contribBusy = true; renderGraphs();
   try {
-    const { files } = await rpc({ op: "contribution", text: JSON.stringify(B.doc) });
+    status("Contributing to catal-commons: reading the source's licence at Crossref (only its DOI is sent)…");
+    const { files } = await rpc({ op: "contribution", text: JSON.stringify(B.doc), registry: await licenceRecords(B.doc) });
     const c = files[0];
     if (files.length !== 1) throw new Error(`this graph holds ${files.length} sources: sign in with GitHub to contribute them`);
     const file = `${c.slug}.json`;
     download(file, new Blob([JSON.stringify(c.doc, null, 1)], { type: "application/json" }));
     contribBusy = false; renderGraphs();
-    status(tab ? `On the GitHub tab: drop ${file} (just downloaded), then Propose changes and Create pull request.`
-      : `Your browser blocked the GitHub tab: open github.com/${REPO}/upload/main/graphs/catal-commons/incoming and drop ${file} there.`);
+    status((c.licence ? `Its ${c.kept} quotes are kept (Crossref records ${c.licence}). ` : `Its quotes are withheld (${c.why}). `)
+      + (tab ? `On the GitHub tab: drop ${file} (just downloaded), then Propose changes and Create pull request.`
+      : `Your browser blocked the GitHub tab: open github.com/${REPO}/upload/main/graphs/catal-commons/incoming and drop ${file} there.`));
   } catch (e) { contribBusy = false; renderGraphs(); status(`Contributing failed: ${e.message}`); }
 }
 // With a GitHub sign-in (service/github-login: a window opens on GitHub, and its token comes back to this page only,
@@ -925,6 +945,18 @@ function treeBatches(files, limit = TREE_BYTES) {
   if (cur.length) out.push(cur);
   return out;
 }
+// What a contribution's pull request says of its quotes (files: commons.contribution's): kept for a source Crossref
+// records in the public domain or under CC BY for its published text, withheld (as sha256 and length) for every other,
+// and why, so that nobody reads a withheld quote as a finding that the source is in copyright.
+function quotesLine(files) {
+  const open = files.filter((f) => f.licence), held = files.filter((f) => !f.licence);
+  const kept = open.reduce((n, f) => n + (f.kept || 0), 0), withheld = held.reduce((n, f) => n + (f.withheld || 0), 0);
+  const rule = "the repository keeps a source's text only when Crossref records the source in the public domain or under CC BY for its published text, which the intake reads again before folding it in";
+  if (!held.length) return `Every quote is kept (${kept}): ${rule}, and it does for ${files.length === 1 ? "this source" : `each of these ${files.length} sources`}.`;
+  const why = held.length === 1 ? ` For ${open.length ? "the other source" : "this source"}: ${held[0].why}.` : "";
+  return (open.length ? `${kept} quotes are kept for ${open.length} source${open.length > 1 ? "s" : ""}, and ${withheld} withheld for ${held.length}`
+    : `Every quote is withheld (${withheld})`) + ` (kept as sha256 and length): ${rule}.${why}`;
+}
 async function contributeWithToken(win = null) {   // win: the sign-in window, which then shows GitHub's pull request page
   const B = G.base || G;
   // the graph open now (another may have been opened during the sign-in) is checked again: only a public one goes
@@ -932,9 +964,11 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
   contribBusy = true; renderGraphs();
   const step = (t) => status(`Contributing to catal-commons: ${t}…`);
   try {
+    step("reading the sources' licences at Crossref (only their DOIs are sent)");
+    const registry = await licenceRecords(B.doc);
     step("preparing the graph");
     const lab = labOf(B.entry);
-    const { files, left_out: left } = await rpc({ op: "contribution", text: JSON.stringify(B.doc) });
+    const { files, left_out: left } = await rpc({ op: "contribution", text: JSON.stringify(B.doc), registry });
     if (!files.length) throw new Error("this graph holds no source to contribute (a data file on its own belongs to no source yet)");
     const c = files[0];
     const title = B.doc.graph?.title || c.slug;
@@ -968,16 +1002,16 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
     // reader reviews it and clicks Create pull request; the page watches for that pull request and marks the graph
     const all = files.flatMap((f) => [...f.doc.nodes, ...f.doc.links]);
     const evidenced = all.filter((x) => (x.props?.evidence || []).length).length;
-    const withheld = files.reduce((n, f) => n + (f.withheld || 0), 0);
     const leftOut = left?.count ? Object.entries(left.labels).map(([l, n]) => `${n} ${l}`).join(", ") : "";
     const prTitle = `catal-commons: contribute ${title}`;
     const prBody = [
       `Contributes **${title}** to catal-commons: ${files.length === 1 ? "one source" : `${files.length} sources, one file each`}, ${all.length} records and links, ${evidenced} with evidence.`,
-      "", ...files.slice(0, LISTED).map((f) => `- \`graphs/catal-commons/incoming/${f.slug}.json\`: ${f.doc.nodes.length} records, ${f.doc.links.length} links`),
+      "", ...files.slice(0, LISTED).map((f) => `- \`graphs/catal-commons/incoming/${f.slug}.json\`: ${f.doc.nodes.length} records, ${f.doc.links.length} links; `
+        + (f.licence ? `${f.kept} quotes kept (Crossref records ${f.licence})` : `${f.withheld} quotes withheld (${f.why})`)),
       ...(files.length > LISTED ? [`- and ${files.length - LISTED} more, one file each (the commit lists them)`] : []),
       ...(leftOut ? ["", `Left out, belonging to no source: ${leftOut} (the project and lab records, and a data file added on its own).`] : []),
       "", (lab ? "Made in the SCALE graph explorer with Add a source (the code of `scale add-source`). " : "Curated in the SCALE graph explorer by the curate-corpus skill, `scale source check` run in the browser against the source's text. ")
-        + `Every quote is withheld (${withheld}, kept as sha256 and length): the repository keeps no text of a source in copyright.`,
+        + quotesLine(files),
       "", "The commons intake folds it into catal-commons and opens the fold pull request crediting the contributor, for a person to review."].join("\n");
     const compare = `https://github.com/${REPO}/compare/main...${encodeURIComponent(me.login)}:${encodeURIComponent(branch)}?expand=1`
       + `&title=${encodeURIComponent(prTitle)}&body=${encodeURIComponent(prBody)}`;

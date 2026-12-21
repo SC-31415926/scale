@@ -178,11 +178,12 @@ sha256 checked) and merges it, with its rights, into a private graph (`pagelab.b
 --merge`); a document of an older schema version is moved up to the private graph's first, one of a newer version is
 refused. A bundle without the document is not merged (its graph is a display form); *Open a graph or bundle* shows
 it. Made with access Public, the private graph can be contributed: *Contribute* commits one file per source under
-`graphs/catal-commons/incoming/` in one commit of the reader's fork and opens the pull request, every quote withheld,
-and the commons intake folds all of them into one fold pull request (`graphs/catal-commons/incoming/README.md`). The
-intake takes every contributed source as in copyright, so no quote reaches the commons: a source in the public domain
-or under an open licence has its quotes restored by a person who records its rights there (`scale evidence
-rehydrate`).
+`graphs/catal-commons/incoming/` in one commit of the reader's fork and opens the pull request, and the commons intake
+folds all of them into one fold pull request (`graphs/catal-commons/incoming/README.md`). A source keeps its quotes
+only when the Crossref record of its DOI gives the published text a public-domain or CC BY licence, which the page and
+then the intake read; every other source is taken as in copyright, so none of its quotes reaches the commons, and a
+source under an open licence Crossref does not record has its quotes restored by a person who records its rights there
+(`scale evidence rehydrate`).
 
 ## Bundles in this repository
 

@@ -737,6 +737,10 @@ def test_a_readers_own_key_curates_a_pdf_in_the_browser_with_the_services_tools(
     gh = js[js.index("async function contributeOnGitHub("):js.index("async function contribute(")]
     assert "/upload/main/graphs/catal-commons/incoming" in gh and 'op: "contribution"' in gh and "download(file" in gh
     assert "commons.contribution(" in worker and commons.BROWSER_RIGHTS["quote_chars"] == 0
+    # before it does, the page asks Crossref for each source's DOI (only the DOI is sent) and hands the answers to the
+    # worker, which has no network: a source Crossref records under CC BY or in the public domain keeps its quotes
+    assert "registry: await licenceRecords(B.doc)" in gh and "e.data.registry" in worker
+    assert "commons.contribution(json.loads(text), json.loads(registry_json))" in worker
     # a source is curated under the schema catal-commons pins, written by the build, so that it folds in after a bump
     assert "version: commonsVersion" in js and 'version=a.get("version") or None' in worker
     # with the GitHub sign-in (service/github-login), one click: a sign-in window, then the page opens the pull request
@@ -1142,6 +1146,23 @@ def test_a_public_private_graph_is_contributed_signed_in_one_file_per_source():
     # the pull request's description, carried in a URL, names the first few files
     tok = js[js.index("async function contributeWithToken("):js.index("async function contribute(")]
     assert "treeBatches(" in tok and "base_tree: tree" in tok and "/contents/" not in tok and "files.slice(0, LISTED)" in tok
+    # the pull request says, source by source, whether its quotes are kept and why, never that every quote is withheld
+    # because the source is in copyright when nobody found out
+    assert "const registry = await licenceRecords(B.doc);" in tok and "quotesLine(files)" in tok
+    assert "Every quote is withheld (${withheld}, kept as sha256 and length): the repository keeps no text" not in js
+    node = shutil.which("node")
+    if node:
+        fn = js[js.index("function quotesLine("):js.index("async function contributeWithToken(")]
+        files = [{"licence": "https://creativecommons.org/licenses/by/4.0", "kept": 12, "withheld": 0},
+                 {"why": "Crossref records https://creativecommons.org/licenses/by-nc-nd/4.0 for its published text, "
+                         "not the public domain or CC BY", "kept": 0, "withheld": 270}]
+        script = fn + f"\nconst f = {json.dumps(files)};\nconsole.log(JSON.stringify([quotesLine(f), quotesLine([f[1]]), quotesLine([f[0]])]));"
+        both, held, kept = json.loads(subprocess.run([node, "--input-type=module", "-e", script], capture_output=True,
+                                                     text=True, timeout=60).stdout)
+        assert both.startswith("12 quotes are kept for 1 source, and 270 withheld for 1 (kept as sha256 and length)")
+        assert "For the other source: Crossref records https://creativecommons.org/licenses/by-nc-nd/4.0" in both
+        assert held.startswith("Every quote is withheld (270)") and "For this source: Crossref records" in held
+        assert kept.startswith("Every quote is kept (12)")
     node = shutil.which("node")
     if node:
         fn = js[js.index("const TREE_BYTES"):js.index("async function contributeWithToken(")]

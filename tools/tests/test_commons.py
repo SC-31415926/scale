@@ -368,6 +368,35 @@ def test_sources_contributed_one_after_another_fold_with_their_shared_records_an
     assert len(commons.contributions(folder)) == len(some)
 
 
+def test_the_explorer_keeps_quotes_of_a_source_crossref_records_under_cc_by_and_withholds_the_rest(tmp_path):
+    """The explorer's Contribute asks Crossref for each source's DOI (the page has the network; the worker gets the
+    answers): a source Crossref records under CC BY for its published text keeps its quotes, and its Source states the
+    licence, which the commons intake reads again. Under another licence, with no answer, with an answer for another
+    DOI, or with no DOI, every quote is withheld, and the file says why."""
+    w, g, sid = one_source(tmp_path, "a", doi="10.9999/a.1")
+    doc = load_doc(g)
+    quotes = sum(1 for _, _, _, ev in rights.items(doc) if ev.get("quote"))
+    def answer(url, doi="10.9999/a.1", version="vor"):
+        return json.dumps({"message": {"DOI": doi.upper(), "license": [{"URL": url, "content-version": version}]}})
+    cc_by = "https://creativecommons.org/licenses/by/4.0/"
+    out = commons.contribution(doc, {"10.9999/a.1": answer(cc_by)}, today="2026-12-21")["files"][0]
+    assert out["licence"] == cc_by and out["kept"] == quotes > 0 and out["withheld"] == 0 and "why" not in out
+    src = commons.sources_of(out["doc"])[0]
+    assert src["props"]["licence"] == cc_by and rights.claimed_rights(src)["class"] == "open"
+    assert all(ev.get("quote") for _, _, _, ev in rights.items(out["doc"]))
+    for registry, why in (({"10.9999/a.1": answer("https://creativecommons.org/licenses/by-nc-nd/4.0")}, "not the public domain or CC BY"),
+                          ({"10.9999/a.1": answer(cc_by, version="am")}, "no licence of its published text"),
+                          ({"10.9999/a.1": answer(cc_by, doi="10.9999/other")}, "did not answer"),
+                          ({"10.9999/a.1": "<html>blocked</html>"}, "did not answer"),
+                          ({}, "did not answer"), (None, "did not answer")):
+        out = commons.contribution(doc, registry, today="2026-12-21")["files"][0]
+        assert "licence" not in out and why in out["why"] and out["kept"] == 0 and out["withheld"] == quotes, registry
+        assert not any(ev.get("quote") for _, _, _, ev in rights.items(out["doc"]))
+    w2, g2, _ = one_source(tmp_path, "b", licensed=True)                     # no DOI: nothing to ask Crossref for
+    out = commons.contribution(load_doc(g2), {"10.9999/a.1": answer(cc_by)})["files"][0]
+    assert out["why"] == "the source names no DOI" and out["kept"] == 0
+
+
 def test_a_source_named_only_by_its_file_is_flagged_as_not_recognizable():
     """commons.unidentified: a Source with no DOI, identifier or file digest, and no title with a year beyond its id's
     slug, could not be matched by find() if it came again; contribution() says so for the explorer's Contribute."""
