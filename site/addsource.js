@@ -975,5 +975,13 @@ export function addSource(env) {
     l.prUrl = url;
     await refresh(l, { saved: l.saved });
   }
-  return { open, take, makePublic, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, labs };
+  // a private graph's new name (its card's pencil): its graph's title and its manifest's first command
+  // (pagelab.rename), so its download names it anew and still rebuilds byte for byte; not downloaded since
+  async function rename(id, title) {
+    const l = labs.get(id);
+    if (!l) return;
+    await lab("rename", { gid: id, title });
+    await refresh(l);
+  }
+  return { open, take, makePublic, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, rename, labs };
 }

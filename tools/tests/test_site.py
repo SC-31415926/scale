@@ -1131,6 +1131,30 @@ def test_a_graphs_origin_and_its_visibility_are_two_facts_never_mixed(tmp_path):
     assert out["example"] == "example" and out["file"] == "local" and "Synthetic" in out["synth"]
 
 
+def test_the_readers_own_graph_is_renamed_from_its_card():
+    """The reader's own graph, open, has a pencil on its card that turns its name into a field (Enter or Save renames,
+    Escape or Cancel leaves it). A private graph made here is renamed in its file (pagelab.rename, through the worker's
+    lab call), so its download and its contribution carry the name; a graph curated or opened here is renamed in the
+    list and kept so in the tab, its file unchanged. The repository's graphs have no pencil."""
+    js = (REPO / "site/explorer.js").read_text()
+    add = (REPO / "site/addsource.js").read_text()
+    assert "const canRename = (e) => !!(labOf(e) || (own && e === own.entry && !e.windowed));" in js
+    rows = js[js.index("function renderGraphs("):js.index("function details(")]
+    assert "if (renaming === e.id && canRename(e)) return renameRow(e, c, open);" in rows
+    assert "const edit = active && canRename(e) ? editButton(e) : \"\";" in rows and "wireRename(typing);" in rows
+    rename = js[js.index("async function renameGraph("):js.index("function renameRow(")]
+    assert "await addUI.rename(L.id, title);" in rename and "await openGraph(L.entry, L.text, L.doc);" in rename
+    assert "e.renamed = true;" in rename and "store.set(OWN" in rename
+    wire = js[js.index("function wireRename("):js.index("function wireRename(") + 900]
+    assert 'ev.key === "Escape"' in wire and "f.onsubmit" in wire and "[data-rename-cancel]" in wire
+    assert "renameDraft = input.value" in wire and "renameDraft ?? e.title" in js       # what was typed survives a redraw
+    assert "another graph was opened" in rows
+    assert "!own.entry.renamed && " in js                                  # a reader's name survives a reload
+    assert 'await lab("rename", { gid: id, title });' in add and "contributed, rename, labs };" in add
+    lab_fns = re.search(r"_LAB_FNS = \{([^}]*)\}", (REPO / "site/worker.js").read_text()).group(1)
+    assert '"rename"' in lab_fns                                             # the worker runs only the calls it lists
+
+
 def test_a_public_private_graph_is_contributed_signed_in_one_file_per_source():
     """Add a source's graphs go to catal-commons only by Contribute, only when public, only signed in with GitHub, and
     as one file per source (the intake takes one source a file); the pull request is kept with the working copy."""

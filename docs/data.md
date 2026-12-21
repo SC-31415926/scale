@@ -118,7 +118,10 @@ sample values each; its suggestions are only suggestions, which you choose in th
 **Do not lose the work.** A private graph lives in the tab and in a working copy in the browser's storage
 (IndexedDB), which a reload restores; a browser can clear that storage, so the page shows **Unsaved** on the graph
 and above the list until you download it, asks before the tab closes, and prompts for **Download** after every
-addition. The download is one zip, the durable copy:
+addition. The pencil on its card renames it: the graph's title and the `--title` of its manifest's `scale data new`
+(`pagelab.rename`), so the download carries the new name and its commands still rebuild it byte for byte; its id and
+records stay. A graph you opened or the service curated for you is renamed in the list only, its file unchanged. The
+download is one zip, the durable copy:
 
 ```text
 <id>/graph.json            the graph

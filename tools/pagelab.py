@@ -123,7 +123,7 @@ def new(base: str | Path, gid: str, project: str, contributor: str, access: str 
         res = new_document(GRAPH, project=project, contributor=contributor, access=access, title=title, repo=repo)
     cmd = ["scale", "data", "new", GRAPH, "--project", project, "--contributor", contributor, "--access", access]
     if title:
-        cmd += ["--title", title]
+        cmd.append(f"--title={title}")                    # one word: a name that starts with "-" is not an option
     man = _write_manifest(root, {"id": gid, "steps": [{"step": "new", "command": _command(cmd)}]}, repo)
     return {"id": gid, "stewardship": res["stewardship"], "schema_version": res["schema_version"], "manifest": man}
 
@@ -340,6 +340,42 @@ def bundle(base: str | Path, gid: str, name: str, text: str, rights_yaml: str | 
     return res
 
 
+TITLE_MAX = 200                    # characters of a private graph's name
+
+
+def rename(base: str | Path, gid: str, title: str, repo: Path | None = None) -> dict:
+    """A private graph's new name: the graph's ``title``, and the ``--title`` its manifest's first command (``scale data
+    new``) gives it, so that the manifest's commands still rebuild the graph byte for byte. Nothing else changes: its
+    id, its folder and its records stay as they are."""
+    repo = Path(repo) if repo else find_repo_root()
+    title = " ".join(str(title or "").split())
+    if not title:
+        _fail("give the graph a name")
+    if len(title) > TITLE_MAX:
+        _fail(f"a name of at most {TITLE_MAX} characters")
+    root = _root(base, gid)
+    if not (root / GRAPH).is_file():
+        _fail(f"no private graph {gid}")
+    man = _manifest(root)
+    first = (man.get("steps") or [{}])[0]
+    if first.get("step") != "new" or not first.get("command"):
+        _fail(f"{gid}: its manifest does not start with scale data new, so its commands could not name it anew")
+    args, i = shlex.split(first["command"]), 0
+    while i < len(args):                              # --title NAME or --title=NAME, as new() wrote it
+        if args[i] == "--title":
+            del args[i:i + 2]
+        elif args[i].startswith("--title="):
+            del args[i]
+        else:
+            i += 1
+    first["command"] = _command([*args, f"--title={title}"])
+    doc = load_doc(root / GRAPH)
+    doc.setdefault("graph", {})["title"] = title
+    write_canonical(root / GRAPH, doc)
+    man = _write_manifest(root, man, repo)
+    return {"id": gid, "title": title, "manifest": man}
+
+
 def public_copy(base: str | Path, gid: str, new_gid: str, steps: list[int], title: str | None = None,
                 repo: Path | None = None) -> dict:
     """A public copy of a private graph: a new private graph whose access is public, made by the same steps as the
@@ -452,4 +488,4 @@ def verify(base: str | Path, gid: str) -> dict:
     return _verify(load_doc(root / GRAPH), files={}, base=root)
 
 
-__all__ = ["new", "detect", "drop", "stage", "unstage", "table", "graph", "publication", "public_copy", "sources_of", "files", "restore", "verify", "safe_name"]
+__all__ = ["new", "detect", "drop", "stage", "unstage", "table", "graph", "publication", "public_copy", "rename", "sources_of", "files", "restore", "verify", "safe_name"]
