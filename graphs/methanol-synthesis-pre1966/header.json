@@ -22,7 +22,7 @@
       "note": "Curated by agents under the curate-source skill from the frozen corpus (sources.json); checked by the deterministic SCALE tools. Each source is quoted only as far as its rights allow (rights.yaml): public-domain sources in full; sources in copyright not at all (their quotes are withheld as sha256 and length).",
       "project": "scale:project/methanol-synthesis-pre1966"
     },
-    "title": "Methanol Synthesis CO/CO2+H2 Pre-1966"
+    "title": "Methanol Synthesis Pre-1966"
   },
   "multigraph": true
 }
