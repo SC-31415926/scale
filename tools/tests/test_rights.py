@@ -325,8 +325,20 @@ def test_one_licence_rule_holds_every_route_into_the_commons():
     assert nd["basis"].startswith("licences recorded with the DOI; its licence (") and "CC-BY-4.0" in nd["basis"]
     assert rights.commons_rights({"class": "open", "licence": "", "basis": "b"})["class"] == "in_copyright"
     pd = {"class": "public_domain", "licence": "no verified publisher licence", "basis": "first published 1927"}
-    for entry in (pd, rights.INTAKE_RIGHTS, {"class": "synthetic", "licence": "x", "basis": "y"}):
+    patent = {"class": "public_domain", "licence": "US patent; not subject to copyright", "basis": "US patent"}
+    for entry in (pd, patent, {**pd, "licence": f"cc0; {CC_BY}"}, rights.INTAKE_RIGHTS,
+                  {"class": "synthetic", "licence": "x", "basis": "y"}):
         assert rights.commons_rights(entry) == entry
+    # a public-domain class beside another Creative Commons licence is not taken at its word
+    mixed = rights.commons_rights({**pd, "licence": f"https://creativecommons.org/publicdomain/zero/1.0/; {BY_NC_ND}"})
+    assert mixed["class"] == "in_copyright" and "names one that is not CC BY" in mixed["basis"]
+    # a manuscript copy's licence is the reader's to quote under, not the published text's: alone it keeps nothing
+    for lic in ("cc-by (accepted manuscript)", "cc0 (submitted manuscript)"):
+        assert rights.reusable_class(lic) is None, lic
+        am = rights.commons_rights({**by, "licence": lic})
+        assert am["class"] == "in_copyright" and "a manuscript copy's, not its published text's" in am["basis"]
+    assert rights.reusable_class(f"{CC_BY}; cc-by-nc (accepted manuscript)") == "open"
+    assert rights.reusable_class(f"{BY_NC_ND}; cc-by (accepted manuscript)") is None
     msg = {"license": [_lic(CC_BY, "tdm"), _lic(BY_NC_ND, "am"), _lic(CC_BY), _lic(CC_BY, start=(2030, 1, 1)),
                        {"URL": "https://creativecommons.org/licenses/by/3.0/"}]}
     assert rights.published_licences(msg, "2026-12-21") == [CC_BY, "https://creativecommons.org/licenses/by/3.0/"]

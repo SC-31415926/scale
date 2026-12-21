@@ -460,13 +460,22 @@ PUBLIC_DOMAIN = re.compile(r"creativecommons\.org/publicdomain/(zero|mark)/|^(cc
                            r"public[-_ ]domain|pd)$", re.I)
 APPLIES = ("vor", "unspecified")    # a licence of the published text; not of a manuscript, nor for text mining only
 DOI = re.compile(r"10\.\d{4,9}/\S+")
+# the licence of a manuscript copy, as ``scale source start`` records the licence of an open copy that is not the
+# published text (Unpaywall's acceptedVersion or submittedVersion): "cc-by (accepted manuscript)"
+MANUSCRIPT = re.compile(r"\((accepted|submitted) manuscript\)$", re.I)
+CREATIVE_COMMONS = re.compile(r"creativecommons\.org/licenses/|^cc[-_ ]?by", re.I)
+
+
+def _parts(licence: str | None) -> list[str]:
+    return [p.strip() for p in str(licence or "").split(";") if p.strip()]
 
 
 def reusable_class(licence: str | None) -> str | None:
     """``public_domain`` or ``open`` for a licence under which catal-commons keeps a source's text (CC BY or the public
     domain); None for any other. A list of licences (``; ``-separated, as a Source records them) needs each to be one,
-    and is ``public_domain`` only when each is."""
-    parts = [p.strip() for p in str(licence or "").split(";") if p.strip()]
+    and is ``public_domain`` only when each is. A manuscript copy's licence (``MANUSCRIPT``) is not the published
+    text's and is left out: alone, it makes nothing reusable."""
+    parts = [p for p in _parts(licence) if not MANUSCRIPT.search(p)]
     if not parts or not all(CC_BY.search(p) or PUBLIC_DOMAIN.search(p) for p in parts):
         return None
     return "public_domain" if all(PUBLIC_DOMAIN.search(p) for p in parts) else "open"
@@ -475,15 +484,25 @@ def reusable_class(licence: str | None) -> str | None:
 def commons_rights(entry: dict) -> dict:
     """The rights entry a source enters catal-commons with (``commons.contribute``, whatever route brought it): an
     ``open`` source keeps its class only under a licence ``reusable_class`` accepts; under any other (NonCommercial,
-    NoDerivatives, ShareAlike, a licence not named) it is taken as in copyright, its basis saying why, so its quotes are
-    withheld. Every other class passes as it is: ``public_domain`` was found so by a person or by the licence, and the
-    capped classes keep no quote in graphs/."""
-    if not isinstance(entry, dict) or entry.get("class") != "open" or reusable_class(entry.get("licence")):
+    NoDerivatives, ShareAlike, a licence not named, a manuscript copy's alone) it is taken as in copyright, its basis
+    saying why, so its quotes are withheld. A ``public_domain`` source is taken at its word (a person found it so: a
+    patent, a text published before 1931) unless it names a Creative Commons licence of its published text that is not
+    CC BY or the public domain (a CC0 and a CC BY-NC-ND listed together). The capped classes keep no quote in graphs/."""
+    if not isinstance(entry, dict):
+        return entry
+    cls, lic = entry.get("class"), entry.get("licence")
+    published = [p for p in _parts(lic) if not MANUSCRIPT.search(p)]
+    if cls == "open" and not reusable_class(lic):
+        why = (f"its licence ({lic}) is a manuscript copy's, not its published text's" if _parts(lic) and not published
+               else f"its licence ({lic or 'not named'}) is not CC BY or the public domain")
+    elif cls == "public_domain" and any(CREATIVE_COMMONS.search(p) and not (CC_BY.search(p) or PUBLIC_DOMAIN.search(p))
+                                        for p in published):
+        why = f"its licence ({lic}) names one that is not CC BY or the public domain"
+    else:
         return entry
     return {**entry, "class": "in_copyright",
-            "basis": f"{entry.get('basis') or 'open'}; its licence ({entry.get('licence') or 'not named'}) is not CC BY "
-                     "or the public domain, the licences catal-commons' CC-BY-4.0 records can carry, so it is taken as "
-                     "in copyright there"}
+            "basis": f"{entry.get('basis') or cls}; {why}, the licences catal-commons' CC-BY-4.0 records can carry, so "
+                     "it is taken as in copyright there"}
 
 
 def doi_of(src: dict) -> str | None:

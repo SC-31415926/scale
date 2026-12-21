@@ -7,7 +7,7 @@ import json
 import pytest
 
 from conftest import REPO
-from scale import curate, pgraph
+from scale import curate, pgraph, rights
 from scale.api import ScaleToolkit
 from scale.util import ScaleError, load_doc, load_yaml, write_canonical
 
@@ -102,6 +102,33 @@ def test_an_open_access_pdf_is_downloaded_only_under_an_open_licence(tmp_path):
     assert res["pdf"] is None and any("states no open licence" in n for n in res["notes"])
     with pytest.raises(ScaleError, match="not a PDF"):
         curate.start(tmp_path / "c", doi=DOI, email="curator@example.org", repo=REPO, get=fake(oa, pdf=b"<html>"))
+
+
+def test_a_manuscripts_licence_is_the_readers_to_quote_under_never_the_commons(tmp_path):
+    """An open copy that is a manuscript (Unpaywall's acceptedVersion) is read and quoted under its licence in the
+    reader's own folder, and its licence is recorded as a manuscript's, so that catal-commons, which keeps quotes only
+    under the published text's CC BY or public domain, takes the source as in copyright; the publisher's own copy under
+    CC BY counts as the published text's. A public-domain class needs every licence to be public domain."""
+    (tmp_path / "paper.txt").write_text(TEXT, encoding="utf-8")
+    bare = {"message": {**CROSSREF["message"], "license": []}}
+    def get_with(oa):
+        def get(url, headers):
+            if url.startswith(curate.CROSSREF):
+                return json.dumps(bare).encode()
+            return json.dumps({"best_oa_location": oa}).encode() if url.startswith(curate.UNPAYWALL) else b"%PDF-1.7 a"
+        return get
+    am = {"url_for_pdf": "https://repo.example/paper.pdf", "license": "cc-by", "version": "acceptedVersion",
+          "host_type": "repository"}
+    for name, oa, licence, commons in (("am", am, "cc-by (accepted manuscript)", "in_copyright"),
+                                       ("vor", {**am, "version": "publishedVersion", "host_type": "publisher"}, "cc-by",
+                                        "open")):
+        res = curate.start(tmp_path / name, doi=DOI, text=tmp_path / "paper.txt", email="curator@example.org", repo=REPO,
+                           get=get_with(oa))
+        entry = next(iter(load_yaml(tmp_path / name / "rights.yaml")["sources"].values()))
+        assert res["rights_class"] == entry["class"] == "open" and entry["licence"] == licence, name
+        assert rights.commons_rights(entry)["class"] == commons, name
+    assert curate.rights_class(["cc0", "http://creativecommons.org/licenses/by-nc-nd/4.0/"]) == "open"
+    assert curate.rights_class(["cc0", "https://creativecommons.org/publicdomain/mark/1.0/"]) == "public_domain"
 
 
 def test_check_holds_quotes_to_the_page_texts_and_finish_makes_what_can_be_shared(tmp_path):

@@ -64,6 +64,7 @@ KINDS = {"journal-article": "article", "proceedings-article": "article", "posted
          "standard": "report", "dataset": "other", "peer-review": "review_report"}
 TEXT_VERSIONS = {"publishedVersion": "version_of_record", "acceptedVersion": "accepted_manuscript",
                  "submittedVersion": "submitted_manuscript"}
+MANUSCRIPT_COPIES = {"acceptedVersion": "accepted manuscript", "submittedVersion": "submitted manuscript"}
 OPEN = re.compile(r"creativecommons\.org/(licenses|publicdomain)/|^cc[-_ ]?(by|0|zero)|^public[-_ ]domain|^pd$", re.I)
 PUBLIC_DOMAIN = re.compile(r"creativecommons\.org/publicdomain/|^cc[-_ ]?(0|zero)|^public[-_ ]domain|^pd$", re.I)
 Fetch = Callable[[str, dict], bytes]
@@ -101,10 +102,13 @@ def slug_of(doi: str | None, pdf: Path | None) -> str:
 
 
 def rights_class(licences: list[str]) -> str:
-    """public_domain, open or in_copyright from licence URLs or ids (anything unknown is in copyright)."""
-    if any(PUBLIC_DOMAIN.search(x or "") for x in licences):
+    """public_domain, open or in_copyright from licence URLs or ids (anything unknown is in copyright): public_domain
+    only when every licence is, open when any is a Creative Commons licence (in the reader's own folder; catal-commons
+    keeps quotes only under CC BY or the public domain, ``rights.commons_rights``)."""
+    licences = [x for x in licences if x]
+    if licences and all(PUBLIC_DOMAIN.search(x) for x in licences):
         return "public_domain"
-    return "open" if any(OPEN.search(x or "") for x in licences) else "in_copyright"
+    return "open" if any(OPEN.search(x) for x in licences) else "in_copyright"
 
 
 def resolve_doi(doi: str, email: str | None = None, get: Fetch = fetch, today: str | None = None) -> dict:
@@ -288,7 +292,11 @@ def start(out: Path, doi: str | None = None, pdf: Path | None = None, text: Path
         download(meta["open_access"]["pdf"], pdf_path, get)
         retrieved_from = meta["open_access"]["pdf"]
         text_version = TEXT_VERSIONS.get(meta["open_access"].get("version") or "")
-        meta["licences"] = [*meta.get("licences", []), meta["open_access"]["licence"]]
+        # the copy read is the reader's to quote under its licence; a manuscript's licence says so, so that catal-commons,
+        # which reads the published text's (rights.MANUSCRIPT), does not take it for that
+        copy = MANUSCRIPT_COPIES.get(meta["open_access"].get("version") or "")
+        lic = meta["open_access"]["licence"]
+        meta["licences"] = [*meta.get("licences", []), f"{lic} ({copy})" if copy else lic]
     elif meta.get("open_access"):
         meta["notes"].append(f"an open-access copy exists ({meta['open_access']['pdf']}) but states no open licence: "
                              "not downloaded; give the PDF with --pdf")
