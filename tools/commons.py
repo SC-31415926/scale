@@ -12,8 +12,10 @@ is contributed to a parts folder (docs/graph-parts.md) in four steps, all determ
    names (a graph merged into a reader's private graph on the way keeps them there), the record staying public. Every
    string equal to a moved id is rewritten, so references in
    properties and evidence follow.
-3. **Rights.** The source's rights entry joins the folder's ``rights.yaml``, and its quotes are capped again under the
-   folder's limits (``limits: 0`` in graphs/: no quoted text of a source in copyright, kept as sha256 and length).
+3. **Rights.** The source's rights entry joins the folder's ``rights.yaml``, held to the commons' licence rule
+   (``rights.commons_rights``: an ``open`` source under any licence but CC BY is taken as in copyright, since the
+   commons' records are CC-BY-4.0), and its quotes are capped again under the folder's limits (``limits: 0`` in
+   graphs/: no quoted text of a source in copyright, kept as sha256 and length).
 4. **Parts, with repeats discarded.** The source becomes ``sources/<slug>.json`` (``parts/sources/<slug>.json`` in a
    folder of the older layout, ``graphparts.parts_root``). A shared record the folder
    holds already, by id or by identity (``_identity``: the same label and the same identifier, InChI, SMILES, ORCID
@@ -475,7 +477,9 @@ def contribute(doc: dict, folder: str | Path, entry: dict, repo: str | Path | No
                      "links": [_unstewarded(lk) for lk in doc["links"] if lk["source"] not in drop and lk["target"] not in drop]},
                     ids)
     sid = ids[src["id"]]
-    entry = {k: v for k, v in entry.items() if k in ("class", "licence", "basis", "text_chars")}
+    # the licence rule of catal-commons, whatever route brought the source (rights.commons_rights): an open source
+    # keeps its quotes only under CC BY, else it is taken as in copyright
+    entry = rights.commons_rights({k: v for k, v in entry.items() if k in ("class", "licence", "basis", "text_chars")})
     rpath = folder / "rights.yaml"
     rights_text = _rights_text(rpath, sid, entry)
     data = load_yaml(rpath) or {}

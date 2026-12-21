@@ -107,10 +107,11 @@ def rights_class(licences: list[str]) -> str:
     return "open" if any(OPEN.search(x or "") for x in licences) else "in_copyright"
 
 
-def resolve_doi(doi: str, email: str | None = None, get: Fetch = fetch) -> dict:
+def resolve_doi(doi: str, email: str | None = None, get: Fetch = fetch, today: str | None = None) -> dict:
     """Metadata of a DOI from Crossref, and its best open-access copy from Unpaywall when ``email`` is given:
     ``{doi, title, authors, year, venue, kind, publisher, licences, url, open_access: {pdf, licence, version, host} | None,
-    notes}``."""
+    notes}``. ``licences`` are those Crossref gives the published text in force ``today`` (``rights.published_licences``):
+    a licence of the accepted manuscript or for text mining only does not make the article open."""
     doi = normalize_doi(doi)
     notes: list[str] = []
     try:
@@ -125,7 +126,7 @@ def resolve_doi(doi: str, email: str | None = None, get: Fetch = fetch) -> dict:
                        for a in msg.get("author") or []],
            "year": year, "published_on": "-".join(f"{p:02d}" if i else str(p) for i, p in enumerate(parts[0])) if year else None,
            "venue": clean((msg.get("container-title") or [None])[0]), "kind": KINDS.get(msg.get("type"), "other"),
-           "publisher": clean(msg.get("publisher")), "licences": [x.get("URL") for x in msg.get("license") or [] if x.get("URL")],
+           "publisher": clean(msg.get("publisher")), "licences": rights.published_licences(msg, today or _dt.date.today().isoformat()),
            "url": msg.get("URL") or f"https://doi.org/{doi}", "open_access": None, "notes": notes}
     if not email:
         notes.append(f"no contact address (--email or {EMAIL_ENV}): no open-access copy was looked for")

@@ -300,9 +300,37 @@ def test_a_dois_crossref_record_lets_catal_commons_keep_quotes_only_under_cc_by_
         assert entry is None and said in why, lics
     assert rights.registry_rights(None, doi, today) == (None, "Crossref did not answer for its DOI")
     assert rights.reusable_class(f"{CC_BY}; https://creativecommons.org/publicdomain/mark/1.0/") == "open"
-    assert rights.reusable_class("CC-BY-4.0") is None and rights.reusable_class("") is None    # a URL, as Crossref gives
+    assert rights.reusable_class("") is None
     assert rights.doi_of({"props": {"identifiers": {"doi": "https://doi.org/10.1038/S41467-024-54590-7."}}}) \
         == "10.1038/s41467-024-54590-7"
+
+
+def test_one_licence_rule_holds_every_route_into_the_commons():
+    """The rule reads a licence as Crossref writes it (a URL), as Unpaywall does (cc-by) and as an SPDX id; whatever
+    route brings a source (the explorer, the intake, scale graph contribute, the web service), commons_rights holds an
+    ``open`` entry to it: under CC BY it stays open and keeps its quotes, under any other licence it is in copyright
+    in the commons. A public-domain entry passes whatever its licence text, since a person or the licence found it so
+    (the methanol graph's pre-1931 articles name no licence); the capped classes pass as they are."""
+    for lic in (CC_BY, "cc-by", "CC-BY-4.0", "CC BY 4.0", f"{CC_BY}; {CC_BY}"):
+        assert rights.reusable_class(lic) == "open", lic
+    for lic in ("cc0", "CC0-1.0", "public-domain", "https://creativecommons.org/publicdomain/zero/1.0/"):
+        assert rights.reusable_class(lic) == "public_domain", lic
+    for lic in (BY_NC_ND, "cc-by-nc", "CC-BY-NC-ND-4.0", "https://creativecommons.org/licenses/by-sa/4.0/",
+                "implied-oa", "publisher-specific-oa", f"{CC_BY}; https://www.elsevier.com/tdm/userlicense/1.0/"):
+        assert rights.reusable_class(lic) is None, lic
+    by = {"class": "open", "licence": CC_BY, "basis": "licences recorded with the DOI", "text_chars": 9}
+    assert rights.commons_rights(by) == by
+    nd = rights.commons_rights({**by, "licence": BY_NC_ND})
+    assert nd["class"] == "in_copyright" and nd["licence"] == BY_NC_ND and nd["text_chars"] == 9
+    assert nd["basis"].startswith("licences recorded with the DOI; its licence (") and "CC-BY-4.0" in nd["basis"]
+    assert rights.commons_rights({"class": "open", "licence": "", "basis": "b"})["class"] == "in_copyright"
+    pd = {"class": "public_domain", "licence": "no verified publisher licence", "basis": "first published 1927"}
+    for entry in (pd, rights.INTAKE_RIGHTS, {"class": "synthetic", "licence": "x", "basis": "y"}):
+        assert rights.commons_rights(entry) == entry
+    msg = {"license": [_lic(CC_BY, "tdm"), _lic(BY_NC_ND, "am"), _lic(CC_BY), _lic(CC_BY, start=(2030, 1, 1)),
+                       {"URL": "https://creativecommons.org/licenses/by/3.0/"}]}
+    assert rights.published_licences(msg, "2026-12-21") == [CC_BY, "https://creativecommons.org/licenses/by/3.0/"]
+    assert rights.published_licences(None, "2026-12-21") == rights.published_licences([1], "2026-12-21") == []
 
 
 def test_a_contribution_waiting_in_incoming_keeps_its_quotes_when_it_states_cc_by_with_a_doi(tmp_path):

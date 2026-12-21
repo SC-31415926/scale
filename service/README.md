@@ -60,8 +60,13 @@ When a job is done, the page offers **Contribute to the commons**:
   contribution cannot raise a source's rights class or carry text the service did not check.
 - **A graph curated in the reader's browser** (the explorer, with the reader's own model key) has no receipt. The
   page sends it with `"curated_in_browser": true`, signed in with GitHub, whose login is the contributor's credit.
-  The service never read its source, so it takes it as in copyright (`BROWSER_RIGHTS`: no quote kept, each as sha256
-  and length), and the pull request says how it was made, for the reviewer to check its values against the source.
+  The service never read its source, so it asks Crossref for the source's DOI (only the DOI is sent) and keeps its
+  quotes only when the record gives the published text a public-domain or CC BY licence, the licences catal-commons'
+  CC-BY-4.0 records can carry; otherwise it takes the source as in copyright (`BROWSER_RIGHTS`: no quote kept, each as
+  sha256 and length). The pull request says how it was made, for the reviewer to check its values against the source.
+- **One licence rule for every route.** Whatever brings a source (a receipt, the browser, `scale graph contribute`, the
+  commons intake), `commons.contribute` holds it to the commons' rule (`rights.commons_rights`): a source classed
+  `open` under any licence but CC BY (NonCommercial, NoDerivatives, ShareAlike) is taken as in copyright there.
 - **The check** (`POST /contribute/check`). The service reads `graphs/catal-commons` from main and the open pull
   requests from `contrib/` branches. It answers that the source is already in the commons, or already proposed, or
   else what adding it would change. The matching is `scale graph contribute`'s (`tools/commons.py`): the same DOI,

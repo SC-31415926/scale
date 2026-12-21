@@ -49,6 +49,23 @@ def test_a_doi_is_normalized_and_its_metadata_cleaned():
     assert curate.rights_class([]) == "in_copyright" and curate.rights_class(["cc0"]) == "public_domain"
 
 
+def test_a_doi_is_open_only_by_the_licence_of_its_published_text():
+    """The command line reads a DOI's licences by the rule every route into catal-commons follows
+    (rights.published_licences): a licence of the accepted manuscript, one for text mining only, or one not yet in
+    force does not make the published article open."""
+    msg = {**CROSSREF["message"], "license": [
+        {"URL": "https://www.elsevier.com/tdm/userlicense/1.0/", "content-version": "tdm"},
+        {"URL": "http://creativecommons.org/licenses/by-nc-nd/4.0/", "content-version": "am",
+         "start": {"date-parts": [[2027, 3, 1]]}},
+        {"URL": "https://creativecommons.org/licenses/by/4.0/", "content-version": "tdm"}]}
+    def get(url, headers):
+        return json.dumps({"message": msg}).encode()
+    m = curate.resolve_doi(DOI, get=get, today="2026-12-21")
+    assert m["licences"] == [] and curate.rights_class(m["licences"]) == "in_copyright"
+    msg["license"].append({"URL": "https://creativecommons.org/licenses/by/4.0/", "content-version": "vor"})
+    assert curate.resolve_doi(DOI, get=get, today="2026-12-21")["licences"] == ["https://creativecommons.org/licenses/by/4.0/"]
+
+
 def test_start_writes_a_folder_whose_graph_validates(tmp_path):
     (tmp_path / "paper.txt").write_text(TEXT, encoding="utf-8")
     res = curate.start(tmp_path / "w", doi=DOI, text=tmp_path / "paper.txt", repo=REPO, get=fake())

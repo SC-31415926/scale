@@ -63,6 +63,11 @@ Curated records cite their sources with short verbatim excerpts. The policy, as 
   no cap; their quotes are still only text found verbatim. A rights file's `limits: {quote_chars, source_chars}`
   and a source's own `quote_chars` and `source_chars` only lower the cap; every graph in `graphs/` sets both to 0, so
   it quotes no text of a source in copyright.
+- **What catal-commons carries.** Its records are CC-BY-4.0, so a source keeps its quotes there only under a licence
+  that passes through CC-BY-4.0: CC BY, or the public domain, given to the published text. A source under
+  NonCommercial, NoDerivatives or ShareAlike terms is taken as in copyright there, whatever route brings it (the
+  explorer, the commons intake, `scale graph contribute`, the web service: `rights.commons_rights`), though a reader's
+  own folder may class it `open`.
 - **Free text.** Claim statements, names and notes are the curator's own words and do not copy an
   in-copyright source beyond a short phrase (a curation rule, not machine-checked without the text).
 - **Withheld text.** Text beyond the cap is withheld: the evidence item keeps its source, locator and
