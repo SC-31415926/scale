@@ -116,6 +116,9 @@ export function labId(title, rand = Math.random) {
   return `${stem}-${Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0")}`;
 }
 // The options `scale add-source` takes from the reader's answers (state.opts), without empty ones; confirm de-duplicated.
+export function graphFileTitle(text) {
+  try { return String(JSON.parse(text).graph?.title || "").replace(/\s+/g, " ").trim(); } catch { return ""; }
+}
 export function cleanOpts(o) {
   const out = {};
   for (const [k, v] of Object.entries(o || {})) {
@@ -268,13 +271,13 @@ export function addSource(env) {
   // the batch ends with one summary. While it runs, the files not yet added are noted in this browser, so that a reload
   // says which ones to add again.
   const step = $("add-step");
-  const B = { items: [], dropped: [], running: false, gid: "", head: "", attest: false, seq: 0, token: 0 };
+  const B = { items: [], dropped: [], running: false, gid: "", head: "", attest: false, typed: false, seq: 0, token: 0 };
   const KIND = { table: "table", paper: "paper", graph: "graph", bundle: "bundle", download: "private-graph download", doi: "DOI", unknown: "unreadable" };
   const STATE = { reading: "reading…", waiting: "waiting", confirm: "needs your confirmation", curating: "curating", merging: "merging",
     added: "added", unchanged: "already there", failed: "failed", skipped: "skipped", "needs key": "needs your key" };
   function reset() {
     Object.assign(st, { file: null, b64: "", det: null, into: "", staged: "", opts: {}, ticked: new Set(), res: null, busy: false, help: null });
-    Object.assign(B, { items: [], dropped: [], running: false, gid: "", head: "", attest: false, token: B.token + 1 });
+    Object.assign(B, { items: [], dropped: [], running: false, gid: "", head: "", attest: false, typed: false, token: B.token + 1 });
     $("add-file").value = "";
     $("add-doi").value = "";
     $("add-file-name").textContent = `Drop files here (up to ${MAX_BATCH}), or choose them`;
@@ -332,6 +335,9 @@ export function addSource(env) {
       const r = await lab("detect", { name: it.name, data_b64: it.b64 });
       it.det = r.detected;
       it.kind = { table: "table", graph: "graph", document: "paper" }[it.det.route] || "unknown";
+      // the page takes papers and graphs; a data file goes in on the command line, by the same code
+      if (it.kind === "table") { it.state = "failed"; it.why = `a data table is added on the command line: scale add-source ${it.name} --into graph.json`; return; }
+      it.title = it.kind === "paper" ? await env.paperTitle(it.file) : it.kind === "graph" ? graphFileTitle(await it.file.text()) : "";
       it.state = "waiting";
     } catch (e) { Object.assign(it, { kind: it.kind || "unknown", state: "failed", why: e.message || String(e) }); }
     if (token === B.token) renderPick();
@@ -349,6 +355,15 @@ export function addSource(env) {
     } catch (e) { Object.assign(it, { kind: "unknown", state: "failed", why: e.message || String(e) }); }
     if (token === B.token) renderPick();
   }
+  // A new graph is named by what it holds, never by a file's name: the paper's own title (or a graph file's), "and N more"
+  // for a batch. Read from the file when it is chosen; when the file does not say it, looked up by its DOI once Add them
+  // is pressed, and else taken from the Source once curated. A title the reader typed is kept.
+  function batchTitle() {
+    const live = B.items.filter((x) => x.state !== "failed" && x.kind !== "doi"), named = live.find((x) => x.title);
+    if (!named) return "";
+    const more = live.length > 1 ? ` and ${live.length - 1} more` : "";
+    return named.title.slice(0, 200 - more.length) + more;
+  }
   const count = (k) => B.items.filter((x) => x.kind === k && x.state !== "failed").length;
   function rows(editable) {
     return B.items.map((it, i) => `<li class="gx-batch-row is-${esc(it.state.replace(/\s/g, "-"))}" data-key="${esc(it.key)}">
@@ -364,16 +379,18 @@ export function addSource(env) {
     step.hidden = false;
     if (!$("batch-list")) {
       step.innerHTML = `<p class="gx-subtle" id="batch-note"></p><ol class="gx-batch" id="batch-list" aria-label="The sources of this batch"></ol>
-        <div id="batch-papers"></div>${intoForm(stemOf(B.items[0]?.name || "My private graph"))}
+        <div id="batch-papers"></div>${intoForm(batchTitle(), "The paper's title, filled in when it is read")}
         <div class="gx-add-foot"><menu class="gx-add-menu"><button type="button" class="gx-btn" id="batch-clear">Clear</button><button type="button" class="gx-btn gx-btn-primary" id="batch-start">Add them</button></menu></div>`;
       wireInto();
       $("batch-clear").onclick = reset;
       $("batch-start").onclick = () => run();
+      $("add-title-in").oninput = () => { B.typed = !!$("add-title-in").value.trim(); };
     }
+    if (!B.typed) $("add-title-in").value = batchTitle();
     $("add-file-name").textContent = `${B.items.length} of ${MAX_BATCH} files chosen · drop or choose more`;
     $("add-drop").classList.toggle("has-file", !!B.items.length);
     $("batch-note").innerHTML = (B.dropped.length ? `<span class="gx-card-warn">At most ${MAX_BATCH} files a batch (a .zip is one): left out ${esc(B.dropped.join(", "))}. Add them in another batch.</span> ` : "")
-      + `All of them go into one private graph. Graphs merge first, then each table is shown for you to confirm (or skip), then each paper is curated.`;
+      + `All of them go into one private graph. Graphs merge first, then each paper is curated.`;
     $("batch-list").innerHTML = rows(true);
     $("batch-list").querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => { B.items = B.items.filter((x) => x.key !== b.dataset.remove); if (!B.items.length) B.dropped = []; renderPick(); }));
     const papers = count("paper"), key = env.key();
@@ -381,7 +398,7 @@ export function addSource(env) {
       ? `<div class="gx-add-q"><p>${papers} ${papers === 1 ? "paper" : "papers"}: each one's text goes to <b>${esc(key)}</b> with your key, and to no
           one else; the model curates them one after another by SCALE's curate-corpus skill in this browser, every quote checked against the text. A PDF or text is never kept.</p>
         <label class="gx-check"><input type="checkbox" id="batch-attest"${B.attest ? " checked" : ""}> I have lawful access to ${papers === 1 ? "this paper" : "these papers"} (for example through my library) and curate ${papers === 1 ? "it" : "them"} to record the knowledge ${papers === 1 ? "it reports" : "they report"}: only what is derived from ${papers === 1 ? "it" : "them"} (findings, values and short cited quotes).</label></div>`
-      : `<div class="gx-add-q gx-ask"><p>${papers} ${papers === 1 ? "paper" : "papers"}: curating needs your own API key, so ${papers === 1 ? "it is" : "they are"} marked <i>needs your key</i>; the tables and graphs still go in.</p>
+      : `<div class="gx-add-q gx-ask"><p>${papers} ${papers === 1 ? "paper" : "papers"}: curating needs your own API key, so ${papers === 1 ? "it is" : "they are"} marked <i>needs your key</i>; the graphs still go in.</p>
         <button type="button" class="gx-btn gx-btn-tiny" id="batch-key">Set an API key</button></div>`;
     if ($("batch-attest")) $("batch-attest").onchange = () => { B.attest = $("batch-attest").checked; syncStart(); };
     if ($("batch-key")) $("batch-key").onclick = () => { $("add-dialog").close(); env.openKeyMenu(); };
@@ -418,7 +435,12 @@ export function addSource(env) {
     $("add-pick").hidden = true;
     step.innerHTML = `<p class="gx-subtle" id="batch-into"></p><ol class="gx-batch" id="batch-run-list" aria-label="The sources of this batch"></ol>
       <div class="gx-batch-stage" id="batch-stage" aria-live="polite"></div>`;
-    let l;
+    let l, named = !c.new || B.typed || !!batchTitle();
+    if (!named && env.key()) {                       // the file did not say its title: its DOI may
+      for (const it of B.items.filter((x) => x.kind === "paper" && x.state === "waiting")) if ((it.title = await env.paperTitle(it.file, true))) break;
+      named = !!batchTitle();
+    }
+    if (c.new && !B.typed && named) c.new.title = batchTitle();
     try { l = await target(c); } catch (e) { B.running = false; return fail(e.message || String(e)); }
     B.gid = l.id;
     $("batch-into").innerHTML = `Into the private graph <b>${esc(l.entry.title)}</b>`;
@@ -433,7 +455,13 @@ export function addSource(env) {
     for (const [i, it] of tables.entries()) await confirmTable(l, it, i + 1, tables.length);
     const papers = B.items.filter((x) => x.kind === "paper" && x.state === "waiting");
     if (papers.length && !env.key()) papers.forEach((it) => settle(it, "needs key", { why: "set your API key, then add it again" }));
-    else for (const [i, it] of papers.entries()) await curateItem(l, it, i + 1, papers.length);
+    else for (const [i, it] of papers.entries()) {
+      const title = await curateItem(l, it, i + 1, papers.length);
+      if (named || !title) continue;
+      it.title = title;                              // read from the title page by the model: the graph takes it now
+      try { await rename(l.id, batchTitle()); named = true; $("batch-into").innerHTML = `Into the private graph <b>${esc(l.entry.title)}</b>`; }
+      catch { /* the graph keeps its name; the pencil on its card renames it */ }
+    }
     B.running = false;
     note();
     summary(l);
@@ -496,7 +524,8 @@ export function addSource(env) {
       if (!c.check.ok) throw new Error(`its check still reports ${c.check.errors.length + (c.check.errors_not_shown || 0)} problems; it did not go in (curate it again)`);
       const res = await addPaper(l.id);
       settle(it, res.status === "merged" ? "added" : "unchanged", { res, what: `${res.added || 0} records and links (${c.title})`, why: "" });
-    } catch (e) { settle(it, "failed", { why: e.message || String(e) }); }
+      return c.sourceTitle || "";
+    } catch (e) { settle(it, "failed", { why: e.message || String(e) }); return ""; }
   }
   // the batch's end: what each file added, what was skipped or failed and why, and the ways on
   function summary(l) {
@@ -560,14 +589,14 @@ export function addSource(env) {
   // the graph a source goes into: a private graph of this page, or a new one (its stewardship: never public by default)
   // who a new private graph belongs to: these defaults unless the reader opens Advanced and changes them
   const DEFAULT_PROJECT = "lab:project/my-project", DEFAULT_LAB = "lab:org/my-lab";
-  function intoForm(defaultTitle) {
+  function intoForm(defaultTitle, hint = "") {
     const mine = [...labs.values()];
     const last = mine.length ? mine[mine.length - 1].id : "";
     return `<fieldset class="gx-add-into"><legend>Into</legend>
       <select id="add-into" aria-label="The private graph it goes into">${mine.map((l) => `<option value="${esc(l.id)}"${l.id === last ? " selected" : ""}>${esc(l.entry.title)} (Local · ${esc(env.visibilityLabel(l.entry))})</option>`).join("")}
         <option value=""${mine.length ? "" : " selected"}>A new local graph</option></select>
       <div class="gx-add-new" id="add-new"${mine.length ? " hidden" : ""}>
-        <label>Title <input type="text" id="add-title-in" value="${esc(defaultTitle)}"></label>
+        <label>Title <input type="text" id="add-title-in" value="${esc(defaultTitle)}" placeholder="${esc(hint)}" maxlength="200"></label>
         <label>Who may read it (access) <select id="add-access">
           ${[["institution", "Private: your lab only (access institution)"], ["project", "Team: the project's members (access project)"], ["consortium", "Consortium: the institutions of the graph's projects (access consortium)"], ["public", "Public: anyone may read it (access public; only for data you may publish)"]]
             .map(([v, t]) => `<option value="${v}"${v === "institution" ? " selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -604,7 +633,6 @@ export function addSource(env) {
   }
 
   // ---------------------------------------------------------------------------------------- a table
-  const stemOf = (name) => String(name || "").replace(/\.[^.]+$/, "");
   async function reread() {
     const my = ++st.seq;
     st.busy = true;

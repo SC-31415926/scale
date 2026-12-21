@@ -75,6 +75,7 @@ def clean(text: str | None) -> str | None:
     if text is None:
         return None
     t = re.sub(r"<sup>\s*[\d*\u2020\u2021,\s]+</sup>", "", text, flags=re.I)        # footnote markers go
+    t = re.sub(r"\s+(?=<su[bp]\b)", "", t, flags=re.I)                             # "CO\n <sub>2</sub>" reads CO2
     return " ".join(re.sub(r"<[^>]+>", "", html.unescape(t)).split()) or None
 
 
