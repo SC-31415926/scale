@@ -274,7 +274,7 @@ export function addSource(env) {
   const B = { items: [], dropped: [], running: false, gid: "", head: "", attest: false, typed: false, seq: 0, token: 0 };
   const KIND = { table: "table", paper: "paper", graph: "graph", bundle: "bundle", download: "private-graph download", doi: "DOI", unknown: "unreadable" };
   const STATE = { reading: "reading…", waiting: "waiting", confirm: "needs your confirmation", curating: "curating", merging: "merging",
-    added: "added", unchanged: "already there", failed: "failed", skipped: "skipped", "needs key": "needs your key" };
+    added: "added", unchanged: "already there", failed: "failed", skipped: "skipped", "needs key": "needs your key", "needs pdf": "needs its PDF" };
   function reset() {
     Object.assign(st, { file: null, b64: "", det: null, into: "", staged: "", opts: {}, ticked: new Set(), res: null, busy: false, help: null });
     Object.assign(B, { items: [], dropped: [], running: false, gid: "", head: "", attest: false, typed: false, token: B.token + 1 });
@@ -315,7 +315,7 @@ export function addSource(env) {
   async function addFiles(list) {
     if (B.running) return;
     const files = [...(list || [])];
-    const room = Math.max(0, MAX_BATCH - B.items.length);
+    const room = Math.max(0, MAX_BATCH - B.items.filter((x) => x.kind !== "doi").length);   // a DOI waits for one of these files
     B.dropped = [...B.dropped, ...files.slice(room).map((f) => f.name)];
     const fresh = files.slice(0, room).map((file) => ({ key: `i${++B.seq}`, name: file.name, file, size: file.size, kind: "", state: "reading" }));
     B.items.push(...fresh);
@@ -338,10 +338,18 @@ export function addSource(env) {
       // the page takes papers and graphs; a data file goes in on the command line, by the same code
       if (it.kind === "table") { it.state = "failed"; it.why = `a data table is added on the command line: scale add-source ${it.name} --into graph.json`; return; }
       it.title = it.kind === "paper" ? await env.paperTitle(it.file) : it.kind === "graph" ? graphFileTitle(await it.file.text()) : "";
+      const asked = it.kind === "paper" ? B.items.filter((x) => x.kind === "doi") : [];
+      const its = asked.length ? await env.whichPaper(it.file, asked) : null;
+      if (its) {                                     // the PDF of a paper looked up by its DOI takes its place in the list
+        it.title = its.title || it.title;
+        B.items = B.items.filter((x) => x !== its);
+      }
       it.state = "waiting";
     } catch (e) { Object.assign(it, { kind: it.kind || "unknown", state: "failed", why: e.message || String(e) }); }
     if (token === B.token) renderPick();
   }
+  // A DOI names a paper; it does not bring it. A browser lets no page read a publisher's PDF, whatever the reader's
+  // network may open, so the page shows what Crossref says of the paper, links to it and waits for its PDF.
   async function addDoi(text) {
     if (B.running) return;
     if (B.items.length >= MAX_BATCH) { B.dropped.push(text); renderPick(); return; }
@@ -351,7 +359,12 @@ export function addSource(env) {
     renderPick();
     try {
       const det = (await lab("detect", { text })).detected;
-      Object.assign(it, { name: det.doi, doi: det.doi, det, kind: "doi", state: "waiting" });
+      if (!det?.doi) throw new Error("not a DOI (one reads 10.1021/jacs.…)");
+      if (B.items.some((x) => x !== it && x.doi === det.doi)) { B.items = B.items.filter((x) => x !== it); renderPick(); return; }
+      Object.assign(it, { name: det.doi, doi: det.doi, det });
+      const info = await env.doiInfo(det.doi);
+      Object.assign(it, { kind: "doi", state: "needs pdf", title: info?.title || "", name: info?.title || det.doi,
+        what: info ? info.about : "Crossref did not answer for this DOI; check it" });
     } catch (e) { Object.assign(it, { kind: "unknown", state: "failed", why: e.message || String(e) }); }
     if (token === B.token) renderPick();
   }
@@ -369,7 +382,7 @@ export function addSource(env) {
     return B.items.map((it, i) => `<li class="gx-batch-row is-${esc(it.state.replace(/\s/g, "-"))}" data-key="${esc(it.key)}">
       <span class="gx-batch-n">${i + 1}</span><span class="gx-batch-name" title="${esc(it.name)}">${esc(it.name)}</span>
       <span class="gx-chip gx-batch-kind">${esc(KIND[it.kind] || "…")}</span>
-      <span class="gx-batch-state">${esc(STATE[it.state] || it.state)}${it.why ? `<span class="gx-subtle">: ${esc(it.why)}</span>` : it.what ? `<span class="gx-subtle">: ${esc(it.what)}</span>` : ""}</span>
+      <span class="gx-batch-state">${esc(STATE[it.state] || it.state)}${it.why ? `<span class="gx-subtle">: ${esc(it.why)}</span>` : it.what ? `<span class="gx-subtle">: ${esc(it.what)}</span>` : ""}${it.kind === "doi" && it.doi ? ` <a href="https://doi.org/${esc(encodeURI(it.doi))}" target="_blank" rel="noopener">Open the paper</a>` : ""}</span>
       ${editable ? `<button type="button" class="gx-icon-btn" data-remove="${esc(it.key)}" aria-label="Remove ${esc(it.name)}" title="Remove it from the batch">×</button>` : ""}</li>`).join("");
   }
   // the batch before it runs: the list (each removable), what will happen to papers, the graph it goes into, Start
@@ -387,10 +400,13 @@ export function addSource(env) {
       $("add-title-in").oninput = () => { B.typed = !!$("add-title-in").value.trim(); };
     }
     if (!B.typed) $("add-title-in").value = batchTitle();
-    $("add-file-name").textContent = `${B.items.length} of ${MAX_BATCH} files chosen · drop or choose more`;
+    const wanted = count("doi"), files = B.items.length - wanted;
+    $("add-file-name").textContent = wanted ? `Drop the PDF${wanted === 1 ? "" : "s"} here: open the paper, download it, then drop it`
+      : `${files} of ${MAX_BATCH} files chosen · drop or choose more`;
     $("add-drop").classList.toggle("has-file", !!B.items.length);
     $("batch-note").innerHTML = (B.dropped.length ? `<span class="gx-card-warn">At most ${MAX_BATCH} files a batch (a .zip is one): left out ${esc(B.dropped.join(", "))}. Add them in another batch.</span> ` : "")
-      + `All of them go into one private graph. Graphs merge first, then each paper is curated.`;
+      + (wanted ? `The page can look a paper up by its DOI, but a browser cannot download it from the publisher, even on a network with access. Open the paper, save its PDF and drop it above.`
+        : `All of them go into one private graph. Graphs merge first, then each paper is curated.`);
     $("batch-list").innerHTML = rows(true);
     $("batch-list").querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => { B.items = B.items.filter((x) => x.key !== b.dataset.remove); if (!B.items.length) B.dropped = []; renderPick(); }));
     const papers = count("paper"), key = env.key();
@@ -408,7 +424,7 @@ export function addSource(env) {
     const reading = B.items.some((x) => x.state === "reading"), any = B.items.some((x) => x.state === "waiting");
     const needAttest = count("paper") && env.key() && !B.attest;
     $("batch-start").disabled = reading || !any || !!needAttest;
-    $("batch-start").title = reading ? "Still reading the files" : !any ? "Nothing to add" : needAttest ? "Tick the statement about the papers first" : "";
+    $("batch-start").title = reading ? "Still reading the files" : !any ? (count("doi") ? "Drop the paper's PDF first" : "Nothing to add") : needAttest ? "Tick the statement about the papers first" : "";
   }
 
   // ---- running: one private graph, made once; graphs, then tables one at a time, then papers
@@ -447,7 +463,6 @@ export function addSource(env) {
     renderRun();
     for (const it of B.items.filter((x) => x.state === "waiting")) {   // what never goes in, said at once
       if (it.kind === "download") settle(it, "skipped", { why: "a private graph's download opens on its own: add it alone" });
-      else if (it.kind === "doi") settle(it, "skipped", { why: `a page cannot fetch a paper by its DOI: give its PDF, or run scale add-source ${it.doi} --into graph.json` });
       else if (it.kind === "unknown") settle(it, "failed", { why: it.why || "not a file this page reads" });
     }
     for (const it of B.items.filter((x) => (x.kind === "graph" || x.kind === "bundle") && x.state === "waiting")) await mergeItem(l, it);

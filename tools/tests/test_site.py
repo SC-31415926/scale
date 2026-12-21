@@ -924,6 +924,9 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     dialog = page[page.index('id="add-dialog"'):page.index('id="curate-dialog"')]
     assert ".csv" not in dialog and ".xlsx" not in dialog and "Excel" not in dialog
     assert "a data table is added on the command line: scale add-source" in add
+    # a DOI is looked up and waits for its PDF (no page can download it); it never makes an empty graph
+    assert 'state: "needs pdf"' in add and "env.whichPaper(it.file, asked)" in add and "env.doiInfo(det.doi)" in add
+    assert "async function doiInfo(doi)" in js and "async function whichPaper(file, papers)" in js and "a page cannot fetch" not in add
     # a new graph is named by the paper's own title (its PDF's metadata when the page prints it, Crossref by DOI, else the
     # Source as curated), never by the file's name; a title the reader typed is kept
     assert "async function paperTitle(file, lookup = false)" in js and "function batchTitle()" in add and "stemOf" not in add

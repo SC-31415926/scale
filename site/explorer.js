@@ -509,20 +509,40 @@ function unrecognizable(doc) {
     return !(p.doi || p.identifiers?.doi || p.text_sha256 || Object.values(p.identifiers || {}).some(Boolean) || titled);
   }).map((n) => n.id);
 }
+async function firstPages(file) {                        // a paper's first two pages, and the title its PDF's metadata gives
+  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return { head: (await plainText(file)).text.split(/\[page 3\]/)[0], meta: "" };
+  const pdf = await (await loadPdfjs()).getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  let head = "";
+  for (let i = 1; i <= Math.min(2, pdf.numPages); i++) {
+    const c = await (await pdf.getPage(i)).getTextContent();
+    head += `[page ${i}]\n${c.items.map((it) => it.str + (it.hasEOL ? "\n" : "")).join("")}\n\n`;
+  }
+  return { head, meta: plainTitle((await pdf.getMetadata().catch(() => null))?.info?.Title) };
+}
+// What Crossref says of a paper (only its DOI is sent): its title, first authors, journal and year; null when it does
+// not answer or does not know the DOI
+async function doiInfo(doi) {
+  try {
+    const m = JSON.parse(await crossrefRecord(doi)).message;
+    const who = (m.author || []).map((a) => a.family || a.name).filter(Boolean);
+    return { title: plainTitle((m.title || [""])[0]), about: [who.length > 2 ? `${who[0]} et al.` : who.join(" and "),
+      plainTitle((m["container-title"] || [""])[0]), (m.issued?.["date-parts"] || [[]])[0][0]].filter(Boolean).join(", ") };
+  } catch { return null; }
+}
+// Which of these papers ([{doi, title}]) a file is: the one whose DOI or title its first pages print
+async function whichPaper(file, papers) {
+  try {
+    const { head } = await firstPages(file), low = head.toLowerCase(), flat = letters(head);
+    const says = (doi) => low.split(doi.toLowerCase()).slice(1).some((after) => !/^[a-z0-9]/.test(after));
+    return papers.find((p) => says(p.doi)) || papers.find((p) => letters(p.title).length >= 12 && flat.includes(letters(p.title))) || null;
+  } catch { return null; }
+}
 // A paper's own title, before it is curated: the one the PDF's metadata gives, when its first pages print it (metadata
 // often holds a file name or a manuscript number instead); with `lookup`, else the one Crossref gives its DOI. "" when
 // neither says it.
 async function paperTitle(file, lookup = false) {
   try {
-    let head = "", meta = "";
-    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
-      const pdf = await (await loadPdfjs()).getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-      meta = plainTitle((await pdf.getMetadata().catch(() => null))?.info?.Title);
-      for (let i = 1; i <= Math.min(2, pdf.numPages); i++) {
-        const c = await (await pdf.getPage(i)).getTextContent();
-        head += `[page ${i}]\n${c.items.map((it) => it.str + (it.hasEOL ? "\n" : "")).join("")}\n\n`;
-      }
-    } else head = (await plainText(file)).text;
+    const { head, meta } = await firstPages(file);
     if (/\s/.test(meta) && letters(meta).length >= 12 && letters(head).includes(letters(meta).slice(0, 60))) return meta;
     return lookup ? (await identifySource(head)).title || "" : "";
   } catch { return ""; }
@@ -3861,6 +3881,8 @@ const addUI = addSource({ $, esc, rpc, status, download,
     return curateCore(file, el, bound);
   },
   paperTitle: (f, lookup) => paperTitle(f, lookup),
+  doiInfo: (doi) => doiInfo(doi),
+  whichPaper: (f, papers) => whichPaper(f, papers),
   readBundleDocument: (f) => readBundleDocument(f),
   openGraphFile: (f) => openGraphFile(f),
   modelHelp: (cols, roles, doc) => modelHelp(cols, roles, doc),

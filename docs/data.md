@@ -85,7 +85,7 @@ one read from the title page as it is curated ("and N more" for a batch); a titl
 |---|---|
 | a table (CSV, `.xlsx`) | not taken: the page names the command that adds it, with the same mappings and checks (`scale add-source FILE --into graph.json`) |
 | a publication (PDF, text) | hands it to the in-browser curation (your own API key, the lawful-access statement); the curated graph can then be added to a private graph (*Add to a private graph*), its PDF never kept, so that a table added on the command line can link to it (`--from-source`) |
-| a DOI | says that a page cannot fetch a paper by its DOI and gives the command that does (`scale add-source DOI --into graph.json`) |
+| a DOI | looks the paper up at Crossref (title, authors, journal, year), links to it and waits for its PDF: a browser lets no page download it from the publisher, even on a network with access. The PDF you drop is matched to it by the DOI or title it prints. `scale add-source DOI --into graph.json` fetches an openly licensed one |
 | a graph (`.json`), a bundle (`.zip`) | opens it, as **Open a graph or bundle** does; a graph can instead be merged into a private graph (`--merge`: refused on a conflict or a newer schema version, moved up from an older one), and so can the scale-catal document a bundle ships (every `scale graph export --to kg-bundle` ships it, [kg-bundle-format.md](kg-bundle-format.md)); a bundle made without one, by an earlier export, is only opened |
 
 A new private graph is made by `scale data new` with the project, your lab and who may read it (access `institution`,

@@ -6,3 +6,6 @@
   one is confirmed by its DOI, and a subscript no longer stands apart from its formula.
 - **Add a source takes papers and graphs, no longer data tables (site; no schema change).** A CSV or Excel file is
   refused with the command that adds it, `scale add-source FILE --into graph.json`, whose mappings and checks stay.
+- **A DOI in Add a source looks the paper up and asks for its PDF (site; no schema change).** It was listed, then skipped
+  after making an empty graph named by the DOI. The page now shows Crossref's title, authors, journal and year with a
+  link to the paper, and the PDF dropped next is matched to it; Add them waits until there is a file to add.
