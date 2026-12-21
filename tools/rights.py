@@ -448,17 +448,92 @@ def copyright_check(repo: str | Path) -> dict:
     return {"documents": rows, "problems": problems, "ok": not problems}
 
 
+# ---------------------------------------------------------------- a contributed source's licence, from its DOI
+# The licences under which catal-commons, whose records are CC-BY-4.0 (REUSE.toml), keeps a contributed source's text
+# verbatim: the public domain (CC0, the Public Domain Mark) and Creative Commons Attribution alone. NonCommercial,
+# NoDerivatives and ShareAlike terms do not pass through CC-BY-4.0, so a source under them stays in copyright there.
+REUSABLE = re.compile(r"creativecommons\.org/(licenses/by/|publicdomain/(zero|mark)/)", re.I)
+APPLIES = ("vor", "unspecified")    # a licence of the published text; not of a manuscript, nor for text mining only
+DOI = re.compile(r"10\.\d{4,9}/\S+")
+
+
+def reusable_class(licence: str | None) -> str | None:
+    """``public_domain`` or ``open`` for a licence under which catal-commons keeps a source's text (``REUSABLE``);
+    None for any other. A list of licences (``; ``-separated, as a Source records them) needs each to be one."""
+    parts = [p.strip() for p in str(licence or "").split(";") if p.strip()]
+    found = [REUSABLE.search(p) for p in parts]
+    if not parts or not all(found):
+        return None
+    return "public_domain" if all(m.group(2) for m in found) else "open"
+
+
+def doi_of(src: dict) -> str | None:
+    """A Source record's DOI (``doi``, or ``identifiers.doi``), lower-cased; None when it names none."""
+    p = src.get("props") or {}
+    for v in (p.get("doi"), (p.get("identifiers") or {}).get("doi")):
+        m = DOI.search(str(v or ""))
+        if m:
+            return m.group(0).lower().rstrip(".")
+    return None
+
+
+def _start(lic: dict) -> str | None:
+    parts = ((lic.get("start") or {}).get("date-parts") or [[]])[0] or []
+    nums = [p for p in parts[:3] if isinstance(p, int)]
+    return "-".join(f"{p:02d}" if i else f"{p:04d}" for i, p in enumerate(nums)) or None
+
+
+def registry_rights(message: dict | None, doi: str, today: str) -> tuple[dict | None, str]:
+    """What a DOI's Crossref record (its ``message``) says of the source's rights for catal-commons: ``(entry, why)``.
+    The licences that count are those of the published text (``content-version`` vor or unspecified, ``APPLIES``) in
+    force on ``today`` (an ISO date); the entry is ``{class, licence, basis}`` when there is at least one and each is
+    one catal-commons keeps the text under (``REUSABLE``). Otherwise it is None (no licence, another licence, one for a
+    manuscript or for text mining only, one not yet in force) and the source is taken as in copyright; ``why`` says
+    which, in words for the contributor."""
+    if not isinstance(message, dict):
+        return None, "Crossref did not answer for its DOI"
+    applies = []
+    for x in message.get("license") or []:
+        url = str((x or {}).get("URL") or "").strip() if isinstance(x, dict) else ""
+        start = _start(x) if url else None
+        if url and (x.get("content-version") or "unspecified") in APPLIES and not (start and start > today) \
+                and url not in applies:
+            applies.append(url)
+    if not applies:
+        return None, "Crossref records no licence of its published text"
+    lic = "; ".join(applies)
+    if not reusable_class(lic):
+        return None, f"Crossref records {lic} for its published text, not the public domain or CC BY"
+    return ({"class": reusable_class(lic), "licence": lic,
+             "basis": f"the licence Crossref records with the DOI ({doi}) for the published text, read on {today}"},
+            f"Crossref records {lic} for its published text")
+
+
 # A source of a contribution waiting in incoming/: in copyright, no quote kept (every quote withheld, as the graph
-# explorer's Contribute does and the commons intake requires), whatever the folder's own limits.
+# explorer's Contribute does and the commons intake requires), whatever the folder's own limits, unless the graph
+# states a licence catal-commons keeps text under (claimed_rights).
 INTAKE_RIGHTS = {"class": "in_copyright", "licence": "not verified", "quote_chars": 0, "source_chars": 0,
                  "basis": "a contribution waiting to be folded in: its source's licence was not verified"}
+
+
+def claimed_rights(src: dict) -> dict | None:
+    """The rights a contribution waiting in ``incoming/`` states for its source: its Source record's ``licence``, when
+    the record names a DOI and each licence it lists is one catal-commons keeps text under (``reusable_class``); None
+    otherwise. The graph explorer's Contribute writes it only after reading the licence in the DOI's Crossref record,
+    and the commons intake reads that record again before folding the source in (``registry_rights``), withholding
+    every quote when the record does not show such a licence: the claim never reaches the commons unchecked."""
+    lic = (src.get("props") or {}).get("licence")
+    cls = reusable_class(lic) if doi_of(src) else None
+    return {"class": cls, "licence": str(lic), "basis": "stated by the contribution; the commons intake checks it with "
+            "Crossref before folding it in"} if cls else None
 
 
 def awaiting_intake(rel: str, rights_rel: str | None) -> bool:
     """Whether ``rel`` is a contribution waiting in the ``incoming/`` folder of the graph its rights file covers
     (graphs/catal-commons/incoming/<name>.json). Its source has no rights entry yet, and its contributor may not add
     one: the commons intake records the entry when it folds the graph in. Until then each source it names is held to
-    what the intake applies (``INTAKE_RIGHTS``): in copyright, no quote kept."""
+    what the intake applies: the licence the graph states for it when that is one catal-commons keeps text under
+    (``claimed_rights``), else in copyright with no quote kept (``INTAKE_RIGHTS``)."""
     if not rights_rel:
         return False
     p = PurePosixPath(rel)
@@ -476,7 +551,8 @@ def doc_copyright_problems(doc: dict, rel: str, rights: dict[str, dict] | None,
         return None, [f"{rel}: research data without a {RIGHTS_FILE} in its folder or above"]
     rep = report(doc, rights)
     if awaiting_intake(rel, rights_rel) and rep["unlisted"]:
-        rep = report(doc, {**{s: INTAKE_RIGHTS for s in rep["unlisted"]}, **rights})
+        srcs = {n["id"]: n for n in doc.get("nodes") or [] if n.get("label") == "Source"}
+        rep = report(doc, {**{s: claimed_rights(srcs.get(s) or {}) or INTAKE_RIGHTS for s in rep["unlisted"]}, **rights})
     problems = [f"{rel}: {v}" for v in rep["violations"]]
     problems += [f"{rel}: source {s} has no entry in {rights_rel}" for s in rep["unlisted"]]
     return {"document": rel, "rights": rights_rel, "sources": len(rep["sources"]),

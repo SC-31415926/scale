@@ -9,7 +9,9 @@
 // steps of `scale ask`, which the page drives with the reader's provider between them, on this worker's cached graph). Curating with a
 // reader's own key: {id, op: "curate_start", text, name, version} starts a source folder from its page texts (scale source
 // start), {id, op: "curate_call", tool, args} runs one of scale.curation_tools on it, {id, op: "curate_graph"} returns
-// the graph; {id, op: "contribution", text} the graph as it is contributed, every quote withheld. {id, op: "table", args:
+// the graph; {id, op: "contribution", text, registry} the graph as it is contributed, a source's quotes kept only when
+// Crossref records it in the public domain or under CC BY (registry: {doi: Crossref's answer}, which the page asked
+// for: this worker has no network), every other quote withheld. {id, op: "table", args:
 // {text, spec, path, dataset, sha256, file_sha256}} reads a linked data file the reader attached (scale.plotdata), here.
 // {id, op: "lab", fn, args} runs scale.pagelab (a private graph made in the page by Add a source, with the code of
 // scale add-source) on the folders under /lab, which live in this worker only; the page keeps a working copy.
@@ -66,9 +68,9 @@ def curate_call(tool, args_json):
 def curate_graph():
     return json.dumps(_cur.graph(), default=str)
 
-def contribution(text):                      # the graph as it is contributed: one graph per source, no quoted text kept
-    from scale import commons
-    return json.dumps(commons.contribution(json.loads(text)), default=str)
+def contribution(text, registry_json):       # the graph as it is contributed: one graph per source, quotes kept only
+    from scale import commons                # for a source Crossref records in the public domain or under CC BY
+    return json.dumps(commons.contribution(json.loads(text), json.loads(registry_json)), default=str)
 
 def scale_call(tool, args_json):             # every tool, stats included, through the toolkit (scale.api)
     return json.dumps(_kit.call(tool, json.loads(args_json)), default=str)
@@ -175,7 +177,7 @@ onmessage = async (e) => {
     } else if (op === "curate_call") {
       postMessage({ id, ok: true, result: self.curate.call(e.data.tool, JSON.stringify(e.data.args || {})) });
     } else if (op === "contribution") {
-      postMessage({ id, ok: true, result: JSON.parse(self.curate.contribution(e.data.text)) });
+      postMessage({ id, ok: true, result: JSON.parse(self.curate.contribution(e.data.text, JSON.stringify(e.data.registry || {}))) });
     } else if (op === "curate_graph") {
       postMessage({ id, ok: true, result: JSON.parse(self.curate.graph()) });
     } else {

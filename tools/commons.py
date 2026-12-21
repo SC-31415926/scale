@@ -137,21 +137,52 @@ def contribution_files(doc: dict) -> dict:
     return {"files": files, "left_out": {"count": len(out), "labels": dict(Counter(n["label"] for n in out))}}
 
 
-# How a graph leaves a reader's browser for catal-commons (site/worker.js): every quote withheld, whatever the source's
-# licence, since nobody verified it; the intake takes it as in copyright too.
+# How a graph leaves a reader's browser for catal-commons (site/worker.js) when its source's licence is not one the
+# commons keeps text under, as Crossref records it for the source's DOI (licence_check): every quote withheld. The
+# intake reads the licence again and takes such a source as in copyright too.
 BROWSER_RIGHTS = {"class": "in_copyright", "licence": "not verified", "quote_chars": 0, "source_chars": 0,
                   "basis": "contributed from a reader's browser"}
 
 
-def contribution(doc: dict) -> dict:
-    """The graph as the graph explorer's Contribute sends it (site/worker.js): :func:`contribution_files`, each file
-    with every quote withheld (kept as sha256 and length). Returns {files: [{slug, doc, withheld}], left_out}."""
+def licence_check(src: dict, lookup, today: str) -> dict:
+    """Whether catal-commons keeps a source's quotes: ``{rights, why}``, ``rights`` the entry
+    :func:`rights.registry_rights` gives for the Crossref record of the Source's DOI (None: in copyright), ``why`` the
+    reason in words. ``lookup`` maps a DOI to Crossref's answer for it (``/works/<doi>``, as text); None, a failure, or
+    an answer for another DOI reads as no answer. A Source without a DOI is in copyright."""
+    doi = rights.doi_of(src)
+    if not doi:
+        return {"rights": None, "why": "the source names no DOI"}
+    try:
+        body = lookup(doi) if lookup else None
+        msg = json.loads(body)["message"] if body else None
+    except Exception:  # noqa: BLE001  (a network or registry failure is an answer: not verified)
+        msg = None
+    if isinstance(msg, dict) and _norm_doi(msg.get("DOI")) not in (None, doi):
+        msg = None
+    entry, why = rights.registry_rights(msg, doi, today)
+    return {"rights": entry, "why": why}
+
+
+def contribution(doc: dict, registry: dict[str, str] | None = None, today: str | None = None) -> dict:
+    """The graph as the graph explorer's Contribute sends it (site/worker.js): :func:`contribution_files`, each file's
+    quotes kept when Crossref records its source, by its DOI, under a licence catal-commons keeps text under (public
+    domain or CC BY, :func:`licence_check`; ``registry`` maps each DOI to Crossref's answer, which the page asked for),
+    and the Source then states that licence (``licence``), which the commons intake reads again before folding it in;
+    otherwise every quote withheld (kept as sha256 and length). Returns {files: [{slug, doc, withheld, kept, licence |
+    why}], left_out, unidentified}."""
+    today = today or _dt.date.today().isoformat()
     split = contribution_files(doc)
     files = []
     for f in split["files"]:
-        sid = sources_of(f["doc"])[0]["id"]
-        capped, rep = rights.cap(f["doc"], {sid: dict(BROWSER_RIGHTS)})
-        files.append({"doc": capped, "withheld": rep["withheld"], "slug": f["slug"]})
+        src = sources_of(f["doc"])[0]
+        check = licence_check(src, registry.get if registry else None, today)
+        entry, d = check["rights"], f["doc"]
+        if entry:
+            d = {**d, "nodes": [{**n, "props": {**(n.get("props") or {}), "licence": entry["licence"]}}
+                                if n["id"] == src["id"] else n for n in d["nodes"]]}
+        capped, rep = rights.cap(d, {src["id"]: entry or dict(BROWSER_RIGHTS)})
+        files.append({"doc": capped, "withheld": rep["withheld"], "kept": rep["kept"], "slug": f["slug"],
+                      **({"licence": entry["licence"]} if entry else {"why": check["why"]})})
     return {"files": files, "left_out": split["left_out"], "unidentified": unidentified(doc)}
 
 

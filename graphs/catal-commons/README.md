@@ -29,7 +29,12 @@ restores the exact text (`scale evidence rehydrate`) and checks it. Elsewhere SC
 copyright (at most 300 characters each, 4,000 per source); the graphs in this repository set that cap to 0
 (`limits` in `rights.yaml`).
 
-A contribution's licence is not verified when it arrives, so the intake records every contributed source as
+A contributed source keeps its quotes only when the Crossref record of its DOI gives the published text a licence
+that this folder's CC-BY-4.0 records can carry: the public domain (CC0, the Public Domain Mark) or CC BY. The explorer's
+*Contribute* reads that record before the graph leaves the page, and the intake reads it again before folding the source
+in, whatever licence the graph states; the source's entry in `rights.yaml` then says `open` (or `public_domain`), the
+licence, and where it was read. Every other source (NonCommercial, NoDerivatives or ShareAlike terms, a licence of the
+accepted manuscript or for text mining only, no licence, no DOI, or no answer from Crossref) is recorded as
 `in_copyright` and keeps no quote. The person who reviews the fold pull request, or a later one, may record a source's
 actual class with its basis (a public-domain patent, an open licence printed on the article); its quotes then come
 back with `scale evidence rehydrate` from the source text.
@@ -37,7 +42,8 @@ back with `scale evidence rehydrate` from the source text.
 ## Adding a source
 
 From the [graph explorer](https://trace-ai-org.github.io/scale/): curate the publication with your own model key,
-then **Contribute** on its card. The page downloads the graph with every quote withheld and opens GitHub's upload page
+then **Contribute** on its card. The page downloads the graph, its quotes withheld unless Crossref records its source in
+the public domain or under CC BY (above), and opens GitHub's upload page
 for [`incoming/`](incoming/README.md); drop the file and propose it, and GitHub opens the pull request under your login,
 your credit. The commons intake (`.github/workflows/commons-intake.yml`, [`service/scaleweb/intake.py`](../../service/scaleweb/intake.py))
 reads it as data, checks that the source is not here already (on main or in an open contribution), and opens the bot's
