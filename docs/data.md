@@ -68,7 +68,7 @@ committed). A copy opened in the explorer, a browser tab or a chat is a working 
 ### In the graph explorer, with nothing to install: Add a source
 
 [The graph explorer](https://trace-ai-org.github.io/scale/) has the same entry point as a page: **Add a source**
-(the toolbar) takes up to 5 files at once (a .zip counts as one), of any mix (files dropped or chosen, DOIs), and adds them all to one
+(the toolbar) takes up to 5 files at once (a .zip counts as one), of any mix (dropped or chosen), and adds them all to one
 **private graph** in your browser, so that a topic is read together, by the code of `scale add-source` (`tools/pagelab.py`,
 run in Pyodide by `site/worker.js`). What each file is, the Python router says (`addsource.detect`), so the page and
 the command line agree. The batch is a list, each source with its kind (paper, table, graph) and its state (waiting,
@@ -85,7 +85,6 @@ one read from the title page as it is curated ("and N more" for a batch); a titl
 |---|---|
 | a table (CSV, `.xlsx`) | not taken: the page names the command that adds it, with the same mappings and checks (`scale add-source FILE --into graph.json`) |
 | a publication (PDF, text) | hands it to the in-browser curation (your own API key, the lawful-access statement); the curated graph can then be added to a private graph (*Add to a private graph*), its PDF never kept, so that a table added on the command line can link to it (`--from-source`) |
-| a DOI | looks the paper up at Crossref (title, authors, journal, year), links to it and waits for its PDF: a browser lets no page download it from the publisher, even on a network with access. The PDF you drop is matched to it by the DOI or title it prints. `scale add-source DOI --into graph.json` fetches an openly licensed one |
 | a graph (`.json`), a bundle (`.zip`) | opens it, as **Open a graph or bundle** does; a graph can instead be merged into a private graph (`--merge`: refused on a conflict or a newer schema version, moved up from an older one), and so can the scale-catal document a bundle ships (every `scale graph export --to kg-bundle` ships it, [kg-bundle-format.md](kg-bundle-format.md)); a bundle made without one, by an earlier export, is only opened |
 
 A new private graph is made by `scale data new` with the project, your lab and who may read it (access `institution`,

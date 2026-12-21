@@ -542,8 +542,6 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-add input[type=text], .gx-add input[type=number], .gx-add input[type=datetime-local] { display: block; width: 100%; margin-top: 4px;
   padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-input); color: var(--fg); font: inherit; }
 .gx-add .gx-drop { flex-direction: column; gap: 2px; }
-.gx-add-doi { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-.gx-add-doi input { margin-top: 0 !important; flex: 1; }
 .gx-add-step { margin-top: 12px; font-size: 12.5px; overflow: auto; }
 .gx-add-step fieldset { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; margin: 10px 0 0; }
 .gx-add-step legend { padding: 0 4px; color: var(--muted); font-size: 12px; }
