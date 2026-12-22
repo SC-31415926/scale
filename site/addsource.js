@@ -257,11 +257,14 @@ export function addSource(env) {
     if (recs.length) env.changed();
     return recs.length;
   }
-  async function remove(id) {
+  const busyWith = (id) => B.running && B.gid === id;   // a batch is adding sources to it
+  async function remove(id) {                      // false, and nothing removed, when its working copy cannot be
+    if (!await forget(id) && labs.get(id)?.kept) return false;
     labs.delete(id);
-    await forget(id);
+    try { localStorage.removeItem(`${BATCH_NOTE}:${id}`); } catch { /* no storage, no note */ }
     await lab("drop", { gid: id }).catch(() => {});
     env.changed();
+    return true;
   }
 
   // ---------------------------------------------------------------------------------------- the dialog: a batch
@@ -994,5 +997,5 @@ export function addSource(env) {
     await lab("rename", { gid: id, title });
     await refresh(l);
   }
-  return { open, take, makePublic, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, rename, labs };
+  return { open, take, makePublic, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, busyWith, rename, labs };
 }

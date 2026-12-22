@@ -684,6 +684,19 @@ def test_a_readers_own_key_asks_in_the_fixed_loop_at_the_depth_the_slider_sets()
     # the egress gate runs before the first step and again before every request to the provider
     assert fast.index("try { check(); } catch (err) { return egressCard(") < fast.index('scale("ask_step"')
     assert fast.index("check();                                            // egress") < fast.index("await plainReply(")
+    # a graph made in this browser is never asked about with the reader's own key; a file's levels, and any question to
+    # the service, still are
+    assert "levels = ownKeyLevels()" in fast and "levels = ownKeyLevels()" in deep
+    assert "levels = graphLevels()" in js[js.index("async function ask(question)"):js.index("function answerCard(")]
+    node = shutil.which("node")
+    if node:
+        rule = js[js.index("const madeHere = "):js.index("function egressCard(")]
+        script = ("let G; const labOf = (e) => (e && e.from === 'lab' ? {} : null), graphLevels = () => ['institution'];\n" + rule
+                  + "console.log(JSON.stringify(['lab', 'own-key', '', 'service', 'graphs/x'].map((from) => {"
+                  " G = { entry: { id: 'g', from } }; return ownKeyLevels(); })));")
+        run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+        assert run.returncode == 0, run.stderr
+        assert json.loads(run.stdout) == [[], [], ["institution"], ["institution"], ["institution"]]
     # the card names the depth and the calls, and an absence or a failed check offers the next depth in one click
     assert "seen: new Set(out.records || [])" in fast and "out.attempts.map(" in fast
     assert "`${stop.name} · ${use.calls} model call" in fast and "(at most ${out.max_model_calls})" in fast
@@ -769,7 +782,7 @@ def test_a_readers_own_key_curates_a_pdf_in_the_browser_with_the_services_tools(
     assert "e.origin !== from" in js and "e.data.nonce !== nonce" in js
     assert "curated-download" not in js and "contrib-box" not in js and '["Visibility", visibilityText(e)' in js
     # every graph's card has the same lines: no Saved row, no contribution link on the Visibility line (the row's
-    # Catal-Commons link shows the pull request, the Unsaved dot whether it is downloaded)
+    # Catal-Commons link shows the pull request, no mark whether it is downloaded)
     assert '["Saved",' not in js and '>contributed</a>' not in js
     # Visibility says who may read the graph (Public, Consortium, Team, Private), never the level's badge again
     assert "· access ${" not in js and '["Origin"' not in js
@@ -953,10 +966,10 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     assert 'r.status === "dry_run"' in add and "write: false" in add and "write: true" in add and "o.sheet = r.sheet" in add
     # a new private graph's access is project unless the reader chooses; public is never the default
     assert 'v === "institution" ? " selected"' in add and "prefs.access" not in add and "savePrefs({ project, contributor })" in add
-    # do not lose work: a working copy in IndexedDB (every call in try/catch), an Unsaved badge, beforeunload, a
+    # do not lose work: a working copy in IndexedDB (every call in try/catch), beforeunload, a
     # Download prompt after every add, one zip; the page says that browser storage can be cleared
     assert "indexedDB.open" in add and add.count("} catch { return") >= 3 and '"beforeunload"' in add
-    assert "gx-badge-unsaved" in js and "Download it." in add and "which the browser can clear" in add
+    assert "Download it." in add and "which the browser can clear" in add
     # the page uploads nothing: no request leaves addsource.js; a model sees a table's columns only through the egress
     # gate, after the reader asks and approves
     assert "fetch(" not in add and "XMLHttpRequest" not in add
@@ -1099,10 +1112,10 @@ def test_a_graphs_origin_and_its_visibility_are_two_facts_never_mixed(tmp_path):
     assert words == ["Public", "Consortium", "Team", "Private", "Private (unverified)"]
     assert not set(origins) & set(words) and "LEVELS" not in js and "levelOf" not in js and "levelBadge" not in js
     assert all(i in vis for i in ("GLOBE", "PEOPLE", "LOCK"))
-    # one casing, as the table writes it; every badge carries its definition; Unsaved stays apart, a dot on the badge
+    # one casing, as the table writes it; every badge carries its definition, and no mark of its own for a graph not downloaded
     assert "text-transform: uppercase" not in css[css.index(".gx-graph-scope {"):css.index(".gx-graph-detail")]
-    assert 'title="${esc(tip)}' in js and "${originBadge(e, !L.saved)}" in js and "originBadge(e)" in js
-    assert 'class="gx-badge-unsaved" role="img" aria-label="Unsaved, not downloaded"' in js and ".gx-graph-scope.is-unsaved" in css
+    assert 'title="${esc(tip)}' in js and "${DOWNLOAD_ICON}</button>${originBadge(e)}" in js and "originBadge(e)" in js
+    assert "is-unsaved" not in js + css and "gx-badge-unsaved" not in js + css
     assert "`(${nth.get(e)}) ${e.title}`" in js
     # Contribute only on a local graph whose every record is public; the picker names origin and visibility apart
     assert 'const canContribute = (e) => originKey(e) === "local" && accessKey(e) === "public";' in js
@@ -1160,7 +1173,7 @@ def test_the_readers_own_graph_is_renamed_from_its_card():
     assert "const canRename = (e) => !!(labOf(e) || (own && e === own.entry && !e.windowed));" in js
     rows = js[js.index("function renderGraphs("):js.index("function details(")]
     assert "if (renaming === e.id && canRename(e)) return renameRow(e, c, open);" in rows
-    assert "const edit = active && canRename(e) ? editButton(e) : \"\";" in rows and "wireRename(typing);" in rows
+    assert '(canDelete(e) ? deleteButton(e) : "") + (canRename(e) ? editButton(e) : "")' in rows and "wireRename(typing);" in rows
     rename = js[js.index("async function renameGraph("):js.index("function renameRow(")]
     assert "await addUI.rename(L.id, title);" in rename and "await openGraph(L.entry, L.text, L.doc);" in rename
     assert "e.renamed = true;" in rename and "store.set(OWN" in rename
@@ -1169,9 +1182,32 @@ def test_the_readers_own_graph_is_renamed_from_its_card():
     assert "renameDraft = input.value" in wire and "renameDraft ?? e.title" in js       # what was typed survives a redraw
     assert "another graph was opened" in rows
     assert "!own.entry.renamed && " in js                                  # a reader's name survives a reload
-    assert 'await lab("rename", { gid: id, title });' in add and "contributed, rename, labs };" in add
+    assert 'await lab("rename", { gid: id, title });' in add and "contributed, busyWith, rename, labs };" in add
     lab_fns = re.search(r"_LAB_FNS = \{([^}]*)\}", (REPO / "site/worker.js").read_text()).group(1)
     assert '"rename"' in lab_fns                                             # the worker runs only the calls it lists
+
+
+def test_a_graph_made_here_is_deleted_from_its_card():
+    """A graph the reader made or curated, open, has a bin left of its pencil: it asks first, then drops the working
+    copy and the worker's folder (or the tab's copy) and opens another graph. A file opened here and the repository's
+    graphs have none; a graph a batch is adding to is kept, and one whose working copy stays is not said deleted."""
+    js = (REPO / "site/explorer.js").read_text(encoding="utf-8")
+    add = (REPO / "site/addsource.js").read_text(encoding="utf-8")
+    fn = js[js.index("async function deleteGraph("):js.index("async function renameGraph(")]
+    assert fn.index("addUI.busyWith(L.id)") < fn.index("if (!confirm(") < fn.index("await addUI.remove(L.id)")
+    assert 'store.set(OWN, "")' in fn and "await openFromHash().catch(() => {});" in fn
+    remove = add[add.index("async function remove("):add.index("// ---", add.index("async function remove("))]
+    assert remove.index("await forget(id)") < remove.index("labs.delete(id)") < remove.index('lab("drop"')
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    rule = js[js.index("const canDelete = "):js.index("const deleteButton = ")]
+    script = ("let own; const labOf = (e) => (e.from === 'lab' ? {} : null);\n" + rule
+              + "console.log(JSON.stringify(['lab', 'own-key', 'service', '', 'graphs/x'].map((from) => {"
+              " const e = { from }; own = { entry: e }; return canDelete(e); })));")
+    run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == [True, True, True, False, False]
 
 
 def test_a_public_private_graph_is_contributed_signed_in_one_file_per_source():

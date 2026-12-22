@@ -108,19 +108,20 @@ read from its document whatever its origin: the strictest access of its header a
 | Private | `institution`, or `embargoed` until its date (then the access after the embargo); a graph with no access stated |
 | Private (unverified) | the page cannot read the graph's access, so it is treated as Private |
 
-Only a Local graph whose visibility is Public has Contribute. **Unsaved** is a state shown beside the origin, not an
-origin. **Private**: everything runs in the browser and nothing is uploaded; a
-private graph is never contributed (it has no Contribute button); a model reads something only with your own key and
-after the egress gate's approval ([private-data.md](private-data.md#egress-what-a-model-may-receive)). The optional
+Only a Local graph whose visibility is Public has Contribute. **Private**: everything runs in the browser and nothing is uploaded; a
+private graph is never contributed (it has no Contribute button); a model reads something only with your own key:
+a question you ask about it is sent without a further approval; a paper's curation into it and the model help below ask
+first ([private-data.md](private-data.md#egress-what-a-model-may-receive)). The optional
 model help for a table's columns not read is off until you click it, and sends only those columns' headers and three
 sample values each; its suggestions are only suggestions, which you choose in the table.
 
 **Do not lose the work.** A private graph lives in the tab and in a working copy in the browser's storage
-(IndexedDB), which a reload restores; a browser can clear that storage, so the page shows **Unsaved** on the graph
-and above the list until you download it, asks before the tab closes, and prompts for **Download** after every
+(IndexedDB), which a reload restores; a browser can clear that storage, so the page asks before the tab closes
+until you download it, and prompts for **Download** after every
 addition. The pencil on its card renames it: the graph's title and the `--title` of its manifest's `scale data new`
 (`pagelab.rename`), so the download carries the new name and its commands still rebuild it byte for byte; its id and
 records stay. A graph you opened or the service curated for you is renamed in the list only, its file unchanged. The
+bin left of the pencil deletes a graph you made or curated from this browser, after asking; a download stays. The
 download is one zip, the durable copy:
 
 ```text

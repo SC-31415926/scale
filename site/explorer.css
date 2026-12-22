@@ -536,7 +536,7 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-an-table .gx-link-btn { display: inline; margin: 0; text-align: left; }
 .gx-an-key { margin: 4px 0; font-size: 11.5px; color: var(--muted); }
 
-/* Add a source: one dialog for any source, the table's mapping to confirm, and the private graphs' Unsaved state */
+/* Add a source: one dialog for any source, the table's mapping to confirm, and the note of a batch that stopped */
 .gx-add { width: min(640px, 96vw); max-height: 92vh; }
 .gx-add form { display: flex; flex-direction: column; }
 .gx-add-privacy { margin: 8px 0 0; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--green) 9%, transparent);
@@ -579,9 +579,6 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
   background: color-mix(in srgb, var(--select) 10%, transparent); }
 .gx-unsaved { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--select) 55%, transparent);
   background: color-mix(in srgb, var(--select) 10%, transparent); font-size: 12px; line-height: 1.45; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
-.gx-badge-unsaved { flex: none; font-size: 10px; font-weight: 600; padding: 1px 6px;
-  border-radius: 5px; color: #8a4b00; background: color-mix(in srgb, var(--select) 30%, transparent); }
-[data-theme="dark"] .gx-badge-unsaved { color: #ffd59a; }
 @media (max-width: 600px) { .gx-add-two { grid-template-columns: 1fr; } .gx-done-stats { grid-template-columns: repeat(2, 1fr); } }
 .gx-add-file { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg-input); }
 .gx-add-file .gx-link-btn { margin: 0 0 0 auto; }
@@ -589,6 +586,7 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-lab-dl { width: 22px; height: 22px; }
 /* the reader's own graph: its pencil, and its name as a field while it is edited */
 .gx-graph-edit { width: 22px; height: 22px; }
+.gx-graph-delete:hover { color: #e5534b; }
 .gx-graph-rename { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--active); }
 .gx-rename-in { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px;
@@ -619,9 +617,6 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-batch-stage { margin-top: 12px; }
 .gx-batch-head { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--bg-input); }
 @media (max-width: 600px) { .gx-batch-row { grid-template-columns: 18px minmax(0, 1fr) auto; } .gx-batch-state { grid-column: 2 / -1; } }
-.gx-graph-scope.is-unsaved { position: relative; padding-right: 13px; }
-.gx-graph-scope .gx-badge-unsaved { position: absolute; right: 4px; top: 50%; width: 6px; height: 6px; margin-top: -3px; padding: 0;
-  border-radius: 50%; background: var(--select); box-shadow: 0 0 0 1.5px var(--bg); }
 
 /* Make public: a private graph's public copy, from the sources the reader chooses */
 .gx-public { width: min(640px, 94vw); }

@@ -7,7 +7,7 @@
 // Search, query plans and descriptions run SCALE's own code in a worker (worker.js).
 import { readBundle, readBundleDocument, streamDocument, documentFits, notAnsweredHere, outOfMemory } from "./bundle.js";
 import { closedLevels, gate as egressGate, approve as egressApprove } from "./egress.js";
-import { addSource, labs, unsaved, privateGraphIn, readZip } from "./addsource.js";
+import { addSource, labs, privateGraphIn, readZip } from "./addsource.js";
 import { questionsFor, verifyQuestions } from "./questions.js";
 import { privateCopies } from "./privatecopy.js";
 import { LocalScale, renderMenu as localMenu } from "./localscale.js";
@@ -87,12 +87,10 @@ function originOf(e) {
   const k = originKey(e), O = ORIGINS[k];
   return [O.label, O.colour, O.tip + (synthetic(e) ? ` · ${SYNTHETIC_TIP}` : ""), k];
 }
-// the origin's badge; Unsaved (a graph made here, not downloaded) is a dot on it, with its own tooltip and label
-const UNSAVED_TIP = "Unsaved: not downloaded yet; download it to keep it";
-const originBadge = (e, unsaved = false) => {
+// the origin's badge
+const originBadge = (e) => {
   const [label, , tip] = originOf(e);
-  return `<span class="gx-graph-scope${unsaved ? " is-unsaved" : ""}" title="${esc(tip)}${unsaved ? ` · ${UNSAVED_TIP}` : ""}">${esc(label)}${unsaved
-    ? `<span class="gx-badge-unsaved" role="img" aria-label="Unsaved, not downloaded" title="${UNSAVED_TIP}"></span>` : ""}</span>`;
+  return `<span class="gx-graph-scope" title="${esc(tip)}">${esc(label)}</span>`;
 };
 const icon = (d) => `<svg class="gx-vis-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const GLOBE = icon(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>`);
@@ -1203,6 +1201,27 @@ let renaming = "", renameDraft = null, renameFocus = false;
 // a bundle drawn a window at a time is named anew from the bundle at each window: not renamed here
 const canRename = (e) => !!(labOf(e) || (own && e === own.entry && !e.windowed));
 const editButton = (e) => `<button type="button" class="gx-icon-btn gx-graph-edit" data-rename-start="${esc(e.id)}" title="Rename this graph" aria-label="Rename ${esc(e.title)}">${EDIT_ICON}</button>`;
+// Deleting a graph the reader made or curated here (the bin left of the pencil), after a confirmation: a private graph's
+// working copy and its folder in the worker (addUI.remove), or the curated graph kept in this tab. A file opened here is
+// not theirs to delete from this list; a download, or what was contributed, stays.
+const DELETE_ICON = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5"/></svg>`;
+const canDelete = (e) => !!(labOf(e) || (own && e === own.entry && ["own-key", "service"].includes(e.from)));
+const deleteButton = (e) => `<button type="button" class="gx-icon-btn gx-graph-edit gx-graph-delete" data-delete="${esc(e.id)}" title="Delete this graph from this browser" aria-label="Delete ${esc(e.title)}">${DELETE_ICON}</button>`;
+async function deleteGraph(e) {
+  const L = labOf(e);
+  if (L && addUI.busyWith(L.id)) { status("Not deleted: sources are still being added to this graph."); return; }
+  if (!confirm(`Delete “${e.title}” from this browser? This cannot be undone.${L && L.saved ? "" : " Unless you downloaded it, it is lost."}`)) return;
+  if (L) {
+    if (!await addUI.remove(L.id)) { status("Not deleted: this browser's storage did not let its working copy go. Try again."); return; }
+  } else { own = null; store.set(OWN, ""); }
+  inStore("sessionStorage", (s) => s.removeItem(`scale-analyze:${e.id}`));
+  renderGraphs();
+  if (G && (G.base || G).entry === e) {              // it was open: the first graph of the list's own takes its place
+    history.replaceState(null, "", location.pathname + location.search);
+    await openFromHash().catch(() => {});            // offline, say: the graph is deleted all the same
+  }
+  status(`Deleted: ${e.title}.`);
+}
 async function renameGraph(e, title) {
   title = String(title || "").replace(/\s+/g, " ").trim();
   renaming = ""; renameDraft = null;
@@ -1248,29 +1267,20 @@ function wireRename(typing) {                         // typing: the caret of th
   if (renameFocus) { renameFocus = false; input.focus(); input.select(); }
   else if (typing) { input.focus(); input.setSelectionRange(...typing); }
 }
-// The private graphs not downloaded, said once above the list: they live in this tab and the browser's storage only.
-function renderUnsaved() {
-  const n = unsaved(), cut = [...labs.values()].find((l) => l.interrupted);
-  if (cut) {
-    $("unsaved").hidden = false;
-    $("unsaved").innerHTML = `<b>A batch into ${esc(trunc(cut.entry.title, 40))} stopped before it ended.</b> What it added is kept;
+// A batch of Add a source that stopped before it ended, said above the list with what to add again.
+function renderInterrupted() {
+  const cut = [...labs.values()].find((l) => l.interrupted);
+  $("unsaved").hidden = !cut;
+  if (!cut) return;
+  $("unsaved").innerHTML = `<b>A batch into ${esc(trunc(cut.entry.title, 40))} stopped before it ended.</b> What it added is kept;
       not added: ${esc(cut.interrupted.join(", "))}. Add them again with Add a source.
       <button type="button" class="gx-btn gx-btn-tiny" data-download="${esc(cut.id)}">Download ${esc(trunc(cut.entry.title, 28))}</button>
       <button type="button" class="gx-btn gx-btn-tiny" id="interrupted-ok">Got it</button>`;
-    $("unsaved").querySelectorAll("[data-download]").forEach((b) => (b.onclick = () => addUI.download(b.dataset.download)));
-    $("interrupted-ok").onclick = () => addUI.dismissInterrupted(cut.id);
-    return;
-  }
-  $("unsaved").hidden = !n.length;
-  if (!n.length) return;
-  const keptAll = n.every((l) => l.kept);
-  $("unsaved").innerHTML = `<b>${n.length} ${n.length === 1 ? "graph" : "graphs"} made here ${n.length === 1 ? "is" : "are"} not downloaded (Unsaved).</b>
-    ${keptAll ? "This browser keeps a working copy, which it can clear." : "This browser could not keep a copy: closing the tab loses it."}
-    The download is the durable copy. ${n.map((l) => `<button type="button" class="gx-btn gx-btn-tiny" data-download="${esc(l.id)}">Download ${esc(trunc(l.entry.title, 28))}</button>`).join(" ")}`;
   $("unsaved").querySelectorAll("[data-download]").forEach((b) => (b.onclick = () => addUI.download(b.dataset.download)));
+  $("interrupted-ok").onclick = () => addUI.dismissInterrupted(cut.id);
 }
 function renderGraphs() {
-  renderUnsaved();
+  renderInterrupted();
   const list = allEntries();
   if (renaming && !(G && G.entry.id === renaming)) { renaming = ""; renameDraft = null; }   // another graph was opened
   const at = document.activeElement, typing = at?.matches?.(".gx-rename-in") ? [at.selectionStart, at.selectionEnd] : null;
@@ -1282,13 +1292,13 @@ function renderGraphs() {
     const [, c] = originOf(e), active = G && G.entry === e, open = active && !folded;
     if (renaming === e.id && canRename(e)) return renameRow(e, c, open);
     const mineRow = own && e === own.entry, sent = mineRow && sentToCommons(), L = labOf(e);
-    const edit = active && canRename(e) ? editButton(e) : "";
-    // a private graph: its download, its Unsaved state beside its origin (never instead of it); a public local graph: its
+    const edit = active ? (canDelete(e) ? deleteButton(e) : "") + (canRename(e) ? editButton(e) : "") : "";
+    // a private graph: its download; a public local graph: its
     // Contribute, or the catal-commons link once sent
     const labContrib = L && active && canContribute(e) && GH_LOGIN ? (L.prUrl
       ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(L.prUrl)}" target="_blank" rel="noopener" title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>`
       : contribButton(true)) : "";
-    const action = L ? `${labContrib}${edit}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download to keep: one zip (the graph, its mappings, its sources and a manifest) that Add a source reopens as this private graph; for the graph alone as JSON, use the canvas's Download menu" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${originBadge(e, !L.saved)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
+    const action = L ? `${labContrib}${edit}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download to keep: one zip (the graph, its mappings, its sources and a manifest) that Add a source reopens as this private graph; for the graph alone as JSON, use the canvas's Download menu" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${originBadge(e)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
         title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>${edit}` : (canContribute(e) ? contribButton() : "") + edit + originBadge(e)) : "";
     return `<div role="listitem" class="gx-graph-row${action ? " has-action" : ""}" style="--dot:${c}"><button class="gx-graph-item${active ? " is-active" : ""}" type="button" data-id="${esc(e.id)}" title="${esc(shown)}"
         aria-expanded="${open}"><span class="gx-graph-caret">${CARET}</span><span class="gx-graph-dot"></span>
@@ -1302,6 +1312,11 @@ function renderGraphs() {
   });
   wireContrib();
   wireRename(typing);
+  $("graphs").querySelectorAll("[data-delete]").forEach((b) => (b.onclick = (ev) => {
+    ev.stopPropagation();
+    const e = allEntries().find((x) => x.id === b.dataset.delete);
+    if (e) deleteGraph(e).catch((err) => status(`Not deleted: ${err.message}`));
+  }));
   $("graphs").querySelectorAll("[data-download]").forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); addUI.download(b.dataset.download); }));
   $("graphs").querySelectorAll("[data-make-public]").forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); addUI.makePublic(b.dataset.makePublic); }));
   const gs = $("graph-show");
@@ -1337,7 +1352,7 @@ function details() {
     g.created || g.date ? ["Created", esc(g.created || g.date)] : null,
     e.windowed ? null : ["Checksum", B.sha ? `<span class="gx-sha" title="sha256 ${esc(B.sha)}">${esc(B.sha.slice(0, 12))}…</span>` : "…"],
     ...windowRows(e),
-    ["Source", L ? `added by you in this browser (${(L.manifest?.steps || []).filter((x) => x.step !== "new").length} sources)` : e.from === "service" ? "curated by the service just now" : e.from === "own-key" ? "curated by you, in this browser" : e.from ? `<a href="https://github.com/trace-ai-org/scale/tree/main/${esc(e.from)}">${esc(e.from)}</a>` : "a file on this computer"],
+    ["Source", L ? "added by you in this browser" : e.from === "service" ? "curated by the service just now" : e.from === "own-key" ? "curated by you, in this browser" : e.from ? `<a href="https://github.com/trace-ai-org/scale/tree/main/${esc(e.from)}">${esc(e.from)}</a>` : "a file on this computer"],
     ["Schema", `<a href="#" id="schema-toggle" title="${G.base ? "Back to the graph" : "Show the schema on the canvas"}">${esc(g.schema || "scale-catal")} v${esc(g.schema_version || "?")}</a>${G.base ? ` <span class="gx-subtle">(shown)</span>` : ""}<br>
       ${schemaUse(B, g.schema_version)}`],
   ].filter(Boolean);
@@ -2378,7 +2393,8 @@ const store = {
     return v;
   } };
 // Egress (egress.js, docs/private-data.md): nothing drawn from a graph whose records are not all public goes to a model
-// provider or to the service unless the reader approves that destination for those access levels here. Approvals
+// provider or to the service unless the reader approves that destination for those access levels here, except a
+// question with the reader's own key about a graph made in this browser (ownKeyLevels). Approvals
 // live in this page only (never stored): a reload denies again.
 const egressApprovals = new Set();
 function graphLevels() {                          // the open graph's access levels that are not public ([]: all public)
@@ -2386,6 +2402,10 @@ function graphLevels() {                          // the open graph's access lev
   if (!B.closedLevels) B.closedLevels = closedLevels(B.doc);
   return B.closedLevels;
 }
+// The levels a question with the reader's own key is gated on: none for a graph made in this browser (Add a source,
+// Curate with a key), whose maker chooses to send it by asking with their own key; any other graph's own (a file, a bundle).
+const madeHere = (e) => !!(labOf(e) || (e && e.from === "own-key"));
+const ownKeyLevels = () => (madeHere(G.entry) ? [] : graphLevels());
 function egressCard(err, levels, destination, retry) {
   card("Answer", `<p class="gx-card-warn">${esc(err.message || err)}</p>
     <button type="button" class="gx-btn gx-btn-tiny" id="egress-approve" title="Approve for this page only; a reload denies again">Approve sending ${esc(levels.join(", "))} records to it from this page</button>`);
@@ -2938,8 +2958,9 @@ async function askOwnKey(question, depth = depthAt().id) {
   leaveSchema();
   const g = G, modelName = modelLabel(), provider = ownProvider, model = ownModel;
   // egress: the plan prompt holds this graph's digest and evidence, the answer prompt its rows; a graph with closed
-  // records reaches the provider only once the reader approves it for their levels (checked here and before each call)
-  const levels = graphLevels(), destination = `provider:${provider}`;
+  // records reaches the provider only once the reader approves it for their levels, unless it was made in this browser
+  // (ownKeyLevels; checked here and before each call)
+  const levels = ownKeyLevels(), destination = `provider:${provider}`;
   const check = () => egressGate(levels, destination, PROVIDERS[provider].name, egressApprovals)();
   try { check(); } catch (err) { return egressCard(err, levels, destination, () => askOwnKey(question, depth)); }
   const lines = [];
@@ -3003,8 +3024,9 @@ async function askDeep(question) {
   leaveSchema();
   const g = G, modelName = modelLabel();
   // egress: the tool results are drawn from this graph; a graph with closed records reaches the provider only once the
-  // reader approves it for their levels (checked here and again before every request of the loop)
-  const levels = graphLevels(), destination = `provider:${ownProvider}`;
+  // reader approves it for their levels, unless it was made in this browser (ownKeyLevels; checked here and again
+  // before every request of the loop)
+  const levels = ownKeyLevels(), destination = `provider:${ownProvider}`;
   // the loop gates each request by the provider it actually sends to (the reader may switch keys meanwhile)
   const check = (provider = ownProvider) => egressGate(levels, `provider:${provider}`, PROVIDERS[provider].name, egressApprovals)();
   try { check(); } catch (err) { return egressCard(err, levels, destination, () => askDeep(question)); }
