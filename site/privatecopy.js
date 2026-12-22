@@ -1,6 +1,6 @@
 // A private copy of a contributed paper, for curating it again when SCALE improves (service/source-mailbox). Only when
-// site/config.js names a mailbox: Contribute then asks, unticked, whether the maintainers may keep the paper's PDF and
-// page text. Saying nothing changes nothing about the contribution. The PDF is the one curated in this tab, or one the
+// site/config.js names a mailbox: Contribute then shows a box, ticked, that lets the maintainers keep the paper's PDF and
+// page text; the reader unticks it to keep the paper to themselves. The contribution is the same either way. The PDF is the one curated in this tab, or one the
 // reader chooses; the page keeps no copy of its own.
 const letters = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 export const AGREED = "Keep a private copy (the PDF and its text) with the SCALE maintainers, so that it can be curated again when SCALE improves. It is never published.";
@@ -48,7 +48,8 @@ export function privateCopies(env) {               // env: {$, esc, url, pdfText
         : `<label class="gx-btn gx-btn-tiny">Choose its PDF<input type="file" accept=".pdf,application/pdf" data-paper="${i}" hidden></label>`}</li>`).join("");
       $("keep-list").querySelectorAll("input").forEach((el) => (el.onchange = () => pick(Number(el.dataset.paper), el.files[0])));
       $("keep-list").hidden = !$("keep-agree").checked;
-      $("keep-go").disabled = $("keep-agree").checked && !files.some(Boolean);
+      const missing = $("keep-agree").checked ? files.filter((f) => !f).length : 0;    // never holds the contribution up
+      $("keep-missing").textContent = !missing ? "" : files.length === 1 ? "Without its PDF, no copy is sent." : `${missing} of ${files.length} have no PDF: no copy of those is sent.`;
     };
     const pick = async (i, f) => {
       if (!f) return;
@@ -60,7 +61,7 @@ export function privateCopies(env) {               // env: {$, esc, url, pdfText
       } catch (e) { $("keep-note").textContent = e.message; }
       draw();
     };
-    $("keep-agree").checked = false;
+    $("keep-agree").checked = true;                 // on unless the reader unticks it; what was shown is recorded (agreed_to)
     $("keep-agree").onchange = draw;
     $("keep-text").textContent = AGREED;
     $("keep-note").textContent = "";
@@ -83,7 +84,7 @@ export function privateCopies(env) {               // env: {$, esc, url, pdfText
         const { sha256: _, open: __, ...about } = p, form = new FormData();
         form.set("pdf", f, "paper.pdf");
         form.set("text", (await env.pdfText(f)).text);
-        form.set("meta", JSON.stringify({ ...about, agreed: true, agreed_to: AGREED }));
+        form.set("meta", JSON.stringify({ ...about, agreed: true, agreed_to: `${AGREED} (a box ticked by default, left ticked)` }));
         const r = await fetch(`${env.url}/papers`, { method: "POST", body: form, headers: { Authorization: `Bearer ${token}` } });
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `it answered ${r.status}`);
         sent++;

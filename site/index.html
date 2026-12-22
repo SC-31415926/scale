@@ -287,9 +287,10 @@
 <dialog class="gx-dialog" id="keep-dialog">
   <form method="dialog">
     <h2>Contribute to catal-commons</h2>
-    <p class="gx-muted">Only the graph is published. The paper itself stays with you, unless you tick this:</p>
-    <label class="gx-check"><input type="checkbox" id="keep-agree"> <span id="keep-text"></span></label>
+    <p class="gx-muted">Only the graph is published. Untick this box if the paper itself should stay with you:</p>
+    <label class="gx-check"><input type="checkbox" id="keep-agree" checked> <span id="keep-text"></span></label>
     <ul class="gx-keep-list" id="keep-list" hidden></ul>
+    <p class="gx-subtle" id="keep-missing"></p>
     <p class="gx-subtle" id="keep-note" role="status"></p>
     <p class="gx-subtle">Optional: your contribution is the same either way. Ask for a copy to be deleted by an issue on
       <a href="https://github.com/trace-ai-org/scale/issues" target="_blank" rel="noopener">the repository</a>.</p>

@@ -108,7 +108,10 @@ def test_the_page_offers_a_copy_of_open_papers_only_and_knows_the_paper_by_its_f
 def test_no_mailbox_is_set_so_the_page_asks_nothing():
     assert 'window.SCALE_MAILBOX_URL = "";' in (REPO / "site/config.js").read_text()
     page = (REPO / "site/index.html").read_text()
-    assert '<input type="checkbox" id="keep-agree">' in page               # unticked
+    # ticked, plainly said and easy to untick; a missing PDF never holds the contribution up
+    copy = (REPO / "site/privatecopy.js").read_text()
+    assert 'id="keep-agree" checked>' in page and "Untick this box" in page and '$("keep-go").disabled' not in copy
+    assert 'if ($("keep-agree").checked) chosen =' in copy and "ticked by default" in copy
 
 
 def waiting(title=TITLE, doi=DOI, text=None, login="ada", pdf=b"%PDF-1.7 a paper"):

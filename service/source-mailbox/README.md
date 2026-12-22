@@ -1,8 +1,9 @@
 # The mailbox for private copies of papers
 
 Curating a paper again, when SCALE's schema or a model improves, needs the paper. catal-commons is public and holds only
-what was derived from it, and the graph explorer keeps no paper. With this mailbox set up, **Contribute** asks, unticked,
-whether the maintainers may keep a private copy; the contribution is the same either way.
+what was derived from it, and the graph explorer keeps no paper. With this mailbox set up, **Contribute** shows a
+box, ticked by default, that lets the maintainers keep a private copy. A contributor who does not want that unticks it;
+the contribution is the same either way.
 
     the contributor's browser  ->  this mailbox  <-  the maintainers' computer
       PDF and page text, after       a private         asks every few minutes, checks and
