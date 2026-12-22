@@ -91,14 +91,57 @@ def test_a_service_added_by_its_address_is_its_own_provider_and_only_https_or_th
     assert not any(said.startswith("other:") for said in out["bad"])
     assert "other:https://llm.saved.edu/v1" in out["all"] and "other:http://evil.example/v1" not in out["all"]
     assert out["all"]["other:https://llm.example.edu/v1"]["url"] == "https://llm.example.edu/v1/chat/completions"
-    # every provider is https and names the host its key goes to; Virginia Tech's refuses a reply over 8,000 tokens
+    # every provider is https and names the host its key goes to; a service by its address streams its replies
     for name, p in out["all"].items():
         if "url" in p and not p.get("here"):
             assert p["url"].startswith("https://") and p["url"].split("/")[2] == p["host"], name
-    assert out["arc"]["name"] == "Virginia Tech ARC" and out["arc"]["output"] == 8000 and out["arc"]["host"] == "llm-api.arc.vt.edu"
+    assert out["arc"]["name"] == "Virginia Tech ARC" and out["arc"]["stream"] is True and out["arc"]["host"] == "llm-api.arc.vt.edu"
     # a key goes only to the provider it was saved for, also when the reader switches while a question runs
     assert js.count("if (provider !== ownProvider) throw") == 1 and 'if (ownProvider !== "anthropic") throw' in js
     assert "const sameKey = editing && editing.provider === provider;" in js
+
+
+def test_a_curation_goes_on_until_the_model_says_it_is_done_and_a_streamed_reply_is_read_whole():
+    node = node_or_skip()
+    js = (REPO / "site/explorer.js").read_text(encoding="utf-8")
+    code = (js[js.index("async function streamed("):js.index("// OpenAI's chat completions format, which every")]
+            + js[js.index("const whole = (obj)"):js.index("\n", js.index("const whole = (obj)"))] + "\n"
+            + js[js.index("async function modelLoop("):js.index("const OWN_OUTPUT")])
+    script = code + """
+const OWN_OUTPUT = 32000, PROVIDERS = { x: { limit: "max_tokens" } }, ownProvider = "x", ownModel = "m";
+let replies, sent; const chat = async (p, body) => { sent.push(JSON.parse(JSON.stringify(body.messages))); return replies.shift(); };
+const say = (content, finish_reason = "stop", tool_calls) => ({ choices: [{ message: { role: "assistant", content, ...(tool_calls ? { tool_calls } : {}) }, finish_reason }] });
+const tool = (name) => say("", "tool_calls", [{ id: "1", type: "function", function: { name, arguments: "{}" } }]);
+const go = async (list, carryOn) => { replies = list; sent = []; const r = await modelLoop({ system: "s", tools: [], first: "f", run: async () => "ok",
+  stop: "done", carryOn, wrapUp: "w", stopNow: () => false, progress: () => {}, alive: () => true });
+  return { stopped: r.stopped, done: !!r.stopInput, calls: r.calls, last: sent.at(-1).at(-1).content }; };
+const out = {};
+out.goesOn = await go([say("", "length"), say("I will read it."), tool("read_pages"), say("Now."), tool("done")], "go on");
+out.givesUp = await go([say("", "length"), say("", "length"), say("", "length"), say("", "length"), tool("done")], "go on");
+out.question = await go([say("The answer."), tool("done")], "");
+const stream = (...parts) => new Response(new ReadableStream({ start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); } }));
+const d = (o) => "data: " + JSON.stringify(o) + "\\n\\n", delta = (x, f = null) => ({ choices: [{ delta: x, finish_reason: f }] });
+const args = d(delta({ tool_calls: [{ index: 0, function: { arguments: 'st":1}' } }] }, "tool_calls"));
+out.streamed = await streamed(stream(d(delta({ role: "assistant", reasoning_content: "hm" })), d(delta({ content: "Hé" })),
+  d(delta({ tool_calls: [{ index: 0, id: "a", function: { name: "read_pages", arguments: '{"fir' } }] })), args.slice(0, 30), args.slice(30),
+  d({ choices: [], usage: { completion_tokens: 7 } }), "data: [DONE]\\n\\n"), "X");
+out.broken = await streamed(stream(d(delta({ content: "half" }))), "X").catch((e) => e.message);
+out.refused = await streamed(stream(d({ error: { message: "busy" } })), "X");
+console.log(JSON.stringify(out));
+"""
+    run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
+    assert out["goesOn"]["done"] and not out["goesOn"]["stopped"] and out["goesOn"]["calls"] == 5
+    assert not out["givesUp"]["done"] and out["givesUp"]["stopped"] == "the reply ran out of room" and out["givesUp"]["calls"] == 4
+    assert "length limit" in out["givesUp"]["last"] and out["question"]["calls"] == 1 and not out["question"]["stopped"]
+    choice = out["streamed"]["choices"][0]
+    assert choice["message"]["content"] == "Hé" and choice["finish_reason"] == "tool_calls" and out["streamed"]["usage"]["completion_tokens"] == 7
+    assert choice["message"]["tool_calls"] == [{"id": "a", "type": "function", "function": {"name": "read_pages", "arguments": '{"first":1}'}}]
+    assert "broke off" in out["broken"] and out["refused"]["error"]["message"] == "busy"
+    # a curation that recorded nothing beyond its source fails, before its graph is titled or added
+    own = js[js.index("async function curateCore("):js.index("async function curateOwnKey(")]
+    assert "carryOn: CARRY_ON" in own and own.index("curatedAny(") < own.index("graphTitle(")
 
 
 def run_node(node, script, timeout=300):

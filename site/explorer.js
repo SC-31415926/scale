@@ -547,6 +547,9 @@ async function pdfText(file) {                            // "[page N]" and the 
   return { text, pages: pdf.numPages, chars };
 }
 let curating = false, finishNow = false, commonsVersion = "";   // the schema catal-commons pins: curated under it
+const CARRY_ON = "The curation is not finished. Go on with the tools: read the pages not read yet, write what the source reports with upsert, run check, and call done when it is complete.";
+// Whether a curation recorded anything: the source, its steward and its project are there before the model starts.
+const curatedAny = (doc) => doc.nodes.some((n) => !["Source", "Institution", "Project"].includes(n.label));
 const FINISH_UP = "The reader asked you to finish now. Write no more new records: run check, fix what it reports, then call done "
   + "saying what was curated and what was left out.";
 // Where a curation is, and about how long it has left. Four stages; the model's stage advances with the pages it has
@@ -727,7 +730,9 @@ async function curateCore(f, job, bound = null) {
         st.tool(tool, args, out);
         return out;
       },
-      wrapUp: FINISH_UP, stopNow: () => finishNow, progress: () => {}, alive: () => true });
+      wrapUp: FINISH_UP, carryOn: CARRY_ON, stopNow: () => finishNow, progress: () => {}, alive: () => true });
+    if (!curatedAny(await rpc({ op: "curate_graph" }))) throw new Error(`${modelLabel()} recorded nothing from this source`
+      + ` (${r.stopped || "it said it was done"}; ${r.calls} model call${r.calls === 1 ? "" : "s"}, ${r.outTok.toLocaleString()} output tokens), so no graph was made. Try again, or another model.`);
     st.go("check", "Final check");
     const check = JSON.parse(await rpc({ op: "curate_call", tool: "check", args: {} }));
     const doc = await rpc({ op: "curate_graph" });
@@ -2677,9 +2682,9 @@ const PROVIDERS = {
 // Any other service that takes OpenAI's chat completions format (a university's own, a model on this computer): the
 // reader gives its address. Each address is a provider of its own, "other:<address>", so that a key and an approval
 // given for one never reach another. Only https, or this computer. KNOWN are addresses the form suggests: a university
-// asks for its own to be added here. Virginia Tech's service refuses a longer reply that is not streamed.
+// asks for its own to be added here. Virginia Tech's: of its models, the one that reads the most at once (1M tokens).
 const KNOWN = {
-  "https://llm-api.arc.vt.edu/api/v1": { name: "Virginia Tech ARC", model: "GLM-5.3", keys: "https://llm.arc.vt.edu", output: 8000 },
+  "https://llm-api.arc.vt.edu/api/v1": { name: "Virginia Tech ARC", model: "DeepSeek-V4.1-Flash", keys: "https://llm.arc.vt.edu", output: 32000 },
 };
 const OTHER = { name: "Other", host: "the address you give", hint: "", keys: "", model: "" };
 function serviceAddress(text) {
@@ -2692,7 +2697,7 @@ function serviceAddress(text) {
 }
 function otherProvider(text) {
   const { base, host, here } = serviceAddress(text), id = `other:${base}`;
-  PROVIDERS[id] ||= { ...OTHER, name: host, limit: "max_tokens", output: 8000, ...KNOWN[base], host, here, base, url: `${base}/chat/completions` };
+  PROVIDERS[id] ||= { ...OTHER, name: host, limit: "max_tokens", output: 16000, stream: true, ...KNOWN[base], host, here, base, url: `${base}/chat/completions` };
   return id;
 }
 try {                                                     // the addresses of the saved keys, before the keys are read
@@ -2826,16 +2831,56 @@ async function claude(body) {
   if (/anthropic-workspace-id|scoped to a workspace/i.test(why)) throw new Error(`Anthropic's API answered: ${why} Under Your API key, edit the key and give its Workspace ID (Claude Console, Settings, Workspaces), or use a key created inside a workspace.`);
   throw new Error(`Anthropic's API answered: ${why}`);
 }
+// A streamed reply put together into the one object a reply that is not streamed would be. A service may refuse, or give
+// up on, a long reply that is not streamed. One that breaks off before its end is an error, never a short answer.
+async function streamed(r, name) {
+  const msg = { role: "assistant", content: "" }, calls = [], reader = r.body.getReader(), text = new TextDecoder();
+  let rest = "", usage = null, finish = null, error = null, ended = false;
+  const line = (l) => {
+    if (!l.startsWith("data:")) return;
+    const data = l.slice(5).trim();
+    if (data === "[DONE]") { ended = true; return; }
+    let j; try { j = JSON.parse(data); } catch { return; }
+    if (j.error) error = j.error;
+    if (j.usage) usage = j.usage;
+    const c = j.choices?.[0], d = c?.delta || {};
+    if (c?.finish_reason) finish = c.finish_reason;
+    if (typeof d.content === "string") msg.content += d.content;
+    if (d.refusal) msg.refusal = (msg.refusal || "") + d.refusal;
+    for (const t of d.tool_calls || []) {
+      const at = calls[t.index ?? 0] ||= { id: "", type: "function", function: { name: "", arguments: "" } };
+      if (t.id) at.id = t.id;
+      if (t.function?.name) at.function.name ||= t.function.name;
+      if (t.function?.arguments) at.function.arguments += t.function.arguments;
+    }
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      rest += done ? text.decode() : text.decode(value, { stream: true });
+      const lines = rest.split(/\r?\n/);
+      rest = done ? "" : lines.pop();
+      lines.forEach(line);
+      if (done) break;
+    }
+  } catch { ended = false; finish = null; }
+  if (error) return { error };
+  if (!ended && !finish) throw new Error(`${name}'s reply broke off before its end: try again.`);
+  const made = calls.filter(Boolean);
+  if (made.length) msg.tool_calls = made.map((c, i) => ({ ...c, id: c.id || `call_${i}` }));
+  return { choices: [{ message: msg, finish_reason: finish }], ...(usage ? { usage } : {}) };
+}
 // OpenAI's chat completions format, which every provider but Anthropic takes here: the same tools, as functions.
 async function chat(provider, body) {
   const p = PROVIDERS[provider];
   if (provider !== ownProvider) throw new Error("The key in use was changed while this was running: start it again.");   // never one provider's key to another
   const r = await fetch(p.url, { method: "POST", headers: { "content-type": "application/json", "Authorization": `Bearer ${ownKey}` },
-    body: JSON.stringify(body) }).catch(() => { throw new Error(`${p.name} could not be reached from this page. It may need a VPN, `
+    body: JSON.stringify(p.stream ? { ...body, stream: true, stream_options: { include_usage: true } } : body) }).catch(() => { throw new Error(`${p.name} could not be reached from this page. It may need a VPN, `
       + `or not accept requests from web pages${p.here ? " (a model on this computer has to allow this site: for Ollama, its OLLAMA_ORIGINS setting)" : ""}.`); });
-  const j = await r.json().catch(() => ({}));
+  const j = r.ok && /event-stream/.test(r.headers.get("content-type") || "") ? await streamed(r, p.name) : await r.json().catch(() => ({}));
   if (r.ok && !j.error) return j;
-  const why = j.error?.message || `HTTP ${r.status}`;
+  const said = j.error?.message || j.error || j.detail || j.message;
+  const why = !said ? `HTTP ${r.status}` : typeof said === "string" ? said : JSON.stringify(said);
   if (r.status === 401) throw new Error(`${p.name} did not accept the API key (${why}). Check it under Your API key.`);
   if (r.status === 402) throw new Error(`Your ${p.name} account has no credit left for this (${why}).`);
   if (r.status === 429) throw new Error(`Your API account's rate limit was reached; ask again in a minute (${why}).`);
@@ -2884,15 +2929,16 @@ async function ownTool(name, a, plans, charts = []) {
 // is said to it beside the last results and its next reply ends the loop. No token budget, no turn limit and no tool
 // result cut short. In Anthropic's format the conversation is cached as it grows (markCache), the tools and the
 // system prompt staying the same throughout (the last turn keeps the tools, so the cache holds); in the chat
-// completions format (OpenAI, OpenRouter) the provider caches the repeated prefix itself.
-async function modelLoop({ system, tools, first, run, stop = "", wrapUp, stopNow, progress, alive, gate = () => {} }) {
+// completions format (OpenAI, OpenRouter) the provider caches the repeated prefix itself. A curation (carryOn) is over
+// only when its stop tool is called: a reply that runs no tool is answered with carryOn, up to three times in a row.
+async function modelLoop({ system, tools, first, run, stop = "", carryOn = "", wrapUp, stopNow, progress, alive, gate = () => {} }) {
   const provider = ownProvider, model = ownModel;
   const out = { text: "", stopInput: null, stopped: "", inTok: 0, cacheTok: 0, outTok: 0, calls: 0 };
   const chatTools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
   const messages = provider === "anthropic" ? [{ role: "user", content: first }]
     : [{ role: "system", content: system }, { role: "user", content: first }];
   const sys = [{ type: "text", text: system, cache_control: { type: "ephemeral" } }];
-  for (let turn = 0; ; turn++) {
+  for (let turn = 0, idle = 0; ; turn++) {
     const last = !!out.stopped;                             // the reader asked to finish: this reply ends the loop
     let calls, cut;                                         // [{id, name, input}], and whether the reply ran out of room
     if (provider === "anthropic") {
@@ -2929,7 +2975,18 @@ async function modelLoop({ system, tools, first, run, stop = "", wrapUp, stopNow
     }
     const ending = stop && calls.find((c) => c.name === stop);
     if (ending) { out.stopInput = ending.input || {}; return out; }
-    if (!calls.length || last) { if (cut) out.stopped ||= "the reply ran out of room"; return out; }
+    if (!calls.length && carryOn && !last && idle < 3 && !stopNow()) {
+      idle += 1;
+      if (!out.text) messages.pop();                        // a reply of thinking alone: an empty one may be refused
+      messages.push({ role: "user", content: (cut ? "Your last reply reached its length limit before it called a tool. Think briefly and work in small steps. " : "") + carryOn });
+      continue;
+    }
+    if (!calls.length || last) {
+      if (cut) out.stopped ||= "the reply ran out of room";
+      else if (carryOn && !calls.length) out.stopped ||= "the model stopped before it said it was done";
+      return out;
+    }
+    idle = 0;
     progress(`Turn ${turn + 1}: ${calls.map((c) => c.name).join(", ")}`);
     const results = [];
     for (const c of calls) {
@@ -2952,7 +3009,7 @@ async function modelLoop({ system, tools, first, run, stop = "", wrapUp, stopNow
     }
   }
 }
-const OWN_OUTPUT = 32000;                                 // the most one reply may write (the answer included)
+const OWN_OUTPUT = 32000;                                 // the most one reply may write (its thinking and the answer included)
 const tokenLine = (inTok, cacheTok, outTok) =>
   `${inTok.toLocaleString()} input (${cacheTok.toLocaleString()} read from the cache) and ${outTok.toLocaleString()} output tokens`;
 const accountLine = (r) => `${tokenLine(r.inTok, r.cacheTok, r.outTok)} on your API account`;
