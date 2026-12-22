@@ -95,3 +95,38 @@ def test_a_value_counts_as_held_only_in_the_same_unit():
     hits = reread.number_unit_hits({"4": "EIS from 1 kHz to 0.1 Hz."}, read_unit, {"frequency": {"kind frequency"}},
                                    held={(1.0, ("u", "hz"))})
     assert [(h["nums"], h["unit"]) for h in hits] == [([1.0], "kHz"), ([0.1], "Hz")]
+
+
+def test_page_text_drops_soft_hyphens_and_reads_an_en_dash_exponent_as_a_minus():
+    assert reread.flat_text("peaks at 2920 cm–1 and 0.045 Ω \u00adcm−2") == "peaks at 2920 cm−1 and 0.045 Ω cm−2"
+    assert reread.flat_text("60–80 % CO2") == "60–80 % CO2"
+
+
+def test_numbers_listed_before_one_unit_are_hits_of_that_unit():
+    read_unit = lambda u: {"cm−1": "wavenumber", "nm": "length"}.get(u)  # noqa: E731
+    wanted = {"wavenumber": {"wavenumber"}, "length": {"pore_size"}}
+    pages = {"3": "sharp peaks at 690, 1023, 1183, 1462, and 2920 cm–1. Bands at 1016 and 1350 cm−1 here.",
+             "4": "as shown (Figure 3, 50 nm)"}
+    hits = reread.number_unit_hits(pages, read_unit, wanted, held=set())
+    got = [(h["page"], h["nums"]) for h in hits]
+    assert ("3", [690.0, 1023.0, 1183.0, 1462.0, 2920.0]) in got and ("3", [1016.0, 1350.0]) in got
+    assert ("4", [50.0]) in got                                  # a figure's number is not listed with the value
+
+
+def test_a_number_with_an_uncertainty_pairs_with_the_unit_and_an_english_word_ends_a_unit():
+    read_unit = lambda u: {"cm−1": "wavenumber", "%": None, "% at": "pressure"}.get(u)  # noqa: E731
+    pages = {"7": "the G band (1580 ± 2 cm− 1 ) and an FE of 95.6 % at 4 V"}
+    hits = reread.number_unit_hits(pages, read_unit, {"wavenumber": {"wavenumber"}, "pressure": {"back_pressure"}},
+                                   held=set())
+    assert [(h["nums"], h["unit"]) for h in hits] == [([1580.0], "cm−1")]
+
+
+def test_a_value_held_on_another_page_does_not_hide_a_hit():
+    read_unit = lambda u: "length" if u in ("µm", "um") else None  # noqa: E731
+    pages = {"2": "a 50 µm carbon layer", "7": "the membrane is thin (50 µm)"}
+    hits = reread.number_unit_hits(pages, read_unit, {"length": {"thickness"}}, held={(50.0, ("u", "um"), "2")})
+    assert [h["page"] for h in hits] == ["7"]
+
+
+def test_a_number_glued_to_a_word_is_no_end_of_a_range():
+    assert reread.as_range({"value": 1270, "unit": "cm-1"}, "the *CO2−-1270 cm−1 band") == {"value": 1270, "unit": "cm-1"}

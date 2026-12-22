@@ -111,9 +111,12 @@ def page_of(loc, pages=None):
     return pg
 
 
-NUM_UNIT = re.compile(r"(?<![\w.,/])(\d+(?:\.\d+)?)(?:\s*(?:[-–−~]|to)\s*(\d+(?:\.\d+)?))?\s?"
+NUM_UNIT = re.compile(r"(?<![\w.,/])(\d+(?:\.\d+)?)(?:\s*±\s*\d+(?:\.\d+)?)?(?:\s*(?:[-–−~]|to)\s*(\d+(?:\.\d+)?))?\s?"
                       r"([°ΩµμÅ%A-Za-z][A-Za-z°ΩµμÅ%·⋅/^0-9\-−⁻¹²³]*"
                       r"(?:\s(?:[°ΩµμÅA-Za-z][A-Za-z°ΩµμÅ%·⋅/^0-9\-−⁻¹²³]*|[-−][123]))*)")
+LIST_BEFORE = re.compile(r"(?:(?<![\w.,/])\d+(?:\.\d+)?(?:\s*±\s*\d+(?:\.\d+)?)?\s*(?:,\s*(?:and|or)?|(?:and|or))\s*)+$")
+NOT_UNIT = {"at", "in", "on", "of", "and", "or", "to", "for", "with", "by", "as", "from", "than", "the", "a", "an", "is", "was",
+            "were", "are", "under", "after", "over", "per"}
 ELECTROCHEMICAL = re.compile(
     r"voltamm|\bLSV\b|\bCVs?\b|impedance|\bEIS\b|chrono|polari[sz]|electroly|potentiostat|galvanostat|current.interrupt"
     r"|tafel|\bECSA\b|double.layer|operando|in.situ|electrochem|stripping|\bRR?DE\b|applied (?:potential|current)"
@@ -121,13 +124,16 @@ ELECTROCHEMICAL = re.compile(
 
 
 def flat_text(t):
-    """A page's text on one line, a split exponent joined ("dec− 1" -> "dec−1")."""
-    return re.sub(r"(?<=[A-Za-zΩ])\s?([-−])\s([123])\b", r"\1\2", " ".join(t.split()))
+    """A page's text on one line, soft hyphens dropped and a split exponent joined ("dec− 1" -> "dec−1"; an en dash
+    there is a minus: "cm–1" -> "cm−1")."""
+    t = " ".join(t.replace("\u00ad", "").split())
+    t = re.sub(r"(?<=[A-Za-zΩ])–(?=\s?[123]\b)", "−", t)
+    return re.sub(r"(?<=[A-Za-zΩ])\s?([-−])\s([123])\b", r"\1\2", t)
 
 
 def unit_key(u):
     """A unit's spelling, normalized enough that 'mV dec-1', 'mV/dec' and 'mV dec−1' are one, but 'kHz' and 'Hz' two."""
-    u = str(u or "").lower().replace("µ", "u").replace("μ", "u").replace("−", "-").replace("^", "")
+    u = str(u or "").lower().replace("µ", "u").replace("μ", "u").replace("−", "-").replace("–", "-").replace("^", "")
     u = re.sub(r"[\s·*]", "", u)
     return re.sub(r"/([a-z]+)(\d?)", lambda m: m.group(1) + "-" + (m.group(2) or "1"), u)
 
@@ -135,7 +141,9 @@ def unit_key(u):
 def number_unit_hits(pages, read_unit, wanted, held, tokens=None, skip=()):
     """Every number a page prints with a unit whose dimension is in `wanted` (dimension -> the added kinds and properties
     that take it), or whose unit is one of `tokens` (a unit -> the dimensionless kinds that name it: ° for a contact
-    angle), unless `held` (pairs of number and unit_key, or of number and ("token", unit), the graph holds) has it: [{page, nums, unit, takes, text}]."""
+    angle), unless `held` (pairs of number and unit_key, or of number and ("token", unit), the graph holds; or such a
+    pair and the page the value cites, when it cites one) has it: [{page, nums, unit, takes, text}]. Numbers listed
+    before the unit ("690, 1023, and 2920 cm-1") are the unit's too."""
     out = []
     for pg, t in pages.items():
         if pg in skip:
@@ -144,6 +152,8 @@ def number_unit_hits(pages, read_unit, wanted, held, tokens=None, skip=()):
         for m in NUM_UNIT.finditer(flat):
             words = m.group(3).split()
             for n_ in range(min(len(words), 3), 0, -1):          # the longest unit that reads: "mV dec-1" before "mV"
+                if any(w.lower().rstrip(".,;:)") in NOT_UNIT for w in words[1:n_]):
+                    continue
                 u = " ".join(words[:n_]).rstrip(".,;:)")
                 takes = None
                 if tokens and u in tokens:
@@ -157,10 +167,16 @@ def number_unit_hits(pages, read_unit, wanted, held, tokens=None, skip=()):
                         break                                      # a unit of another dimension
                     continue
                 nums = [float(x) for x in m.groups()[:2] if x]
+                before = flat[max(0, m.start() - 160): m.start()]
+                lb = LIST_BEFORE.search(before)
+                if lb and re.search(r"(?:fig(?:ure)?s?|tables?|eqs?|refs?|sections?|steps?)\.?\s*$", before[:lb.start()], re.I):
+                    lb = None                                  # "Figure 3, 50 nm": a figure's number, not a value
+                listed = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", re.sub(r"±\s*\d+(?:\.\d+)?", "", lb.group(0)))] if lb else []
                 hk = vec if isinstance(vec, tuple) and vec[:1] == ("token",) else ("u", unit_key(u))
-                if not all((round(v, 6), hk) in held for v in nums):
-                    out.append({"page": pg, "nums": nums, "unit": u, "takes": sorted(takes),
-                                "text": flat[max(0, m.start() - 80): m.end() + 30]})
+                if not all((round(v, 6), hk) in held or (round(v, 6), hk, pg) in held for v in listed + nums):
+                    start = m.start() - (len(lb.group(0)) if lb else 0)
+                    out.append({"page": pg, "nums": listed + nums, "unit": u, "takes": sorted(takes),
+                                "text": flat[max(0, start - 80): m.end() + 30]})
                 break
     return out
 
@@ -170,7 +186,8 @@ def as_range(value, text):
     v = value.get("value") if isinstance(value, dict) else None
     if not isinstance(v, (int, float)) or isinstance(v, bool) or "lower" in value:
         return value
-    for m in re.finditer(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?:–|—|-|−|to|~)\s*(\d+(?:\.\d+)?)(?![\d.])", text or ""):
+    for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:–|—|-|−|to|~)\s*(\d+(?:\.\d+)?)(?![\d.])", text or ""):
+        # (a number glued to a word is a subscript or a name: "*CO2− at 1270" is no range from 2)
         lo, hi = float(m.group(1)), float(m.group(2))
         if lo < hi and float(v) in (lo, hi):
             out = {k: x for k, x in value.items() if k != "value"}
@@ -232,6 +249,16 @@ def main():
                                      capture_output=True, text=True, check=True).stdout)
     kinds = desc["quantity_kinds"]
     nodes = {n["id"]: n for n in doc["nodes"]}
+    for n in doc["nodes"]:    # an older graph's evidence items may have no id; a value moved or added must cite one
+        evs = (n.get("props") or {}).get("evidence")
+        if isinstance(evs, list):
+            taken, k = {e.get("id") for e in evs if isinstance(e, dict)}, 1
+            for e in evs:
+                if isinstance(e, dict) and not e.get("id"):
+                    while f"ev-{k}" in taken:
+                        k += 1
+                    e["id"] = f"ev-{k}"
+                    taken.add(e["id"])
     short = lambda rid: rid.rsplit("/", 2)[-2] + "/" + rid.rsplit("/", 1)[-1] if rid.count("/") >= 2 else rid
     QC = quantities.contracts(spec)
     def read_unit(u):
@@ -358,20 +385,25 @@ def main():
                     for alt in ("°", "deg", "degree", "degrees"):
                         tokens.setdefault(alt, set()).update(tokens[t_])
             held = set()
-            def walk_h(x):
+            def walk_h(x, ev_pages, pgs=None):
                 if isinstance(x, dict):
-                    vec_ = read_unit(x.get("unit")) if x.get("unit") else None
+                    cited = {ev_pages.get(i) for i in x.get("evidence_ids") or [] if isinstance(i, str)} - {None}
+                    pgs = cited or pgs
                     for kk in ("value", "lower", "upper"):
                         if isinstance(x.get(kk), (int, float)) and not isinstance(x.get(kk), bool):
-                            held.add((round(float(x[kk]), 6), ("u", unit_key(x.get("unit")))))
-                            held.add((round(float(x[kk]), 6), ("token", str(x.get("unit") or "").strip())))
+                            for hk_ in (("u", unit_key(x.get("unit"))), ("token", str(x.get("unit") or "").strip())):
+                                for pg_ in (pgs or [None]):
+                                    held.add((round(float(x[kk]), 6), hk_) + ((pg_,) if pg_ else ()))
                     for vv in x.values():
-                        walk_h(vv)
+                        walk_h(vv, ev_pages, pgs)
                 elif isinstance(x, list):
                     for vv in x:
-                        walk_h(vv)
+                        walk_h(vv, ev_pages, pgs)
             for n_ in doc["nodes"]:
-                walk_h({k_: v_ for k_, v_ in (n_.get("props") or {}).items() if k_ != "evidence"})
+                pr_ = n_.get("props") or {}
+                ev_pages = {e.get("id"): page_of(e.get("locator"), pages) for e in pr_.get("evidence") or []
+                            if isinstance(e, dict) and e.get("id")}
+                walk_h({k_: v_ for k_, v_ in pr_.items() if k_ != "evidence"}, ev_pages)
             hits_ = number_unit_hits(pages, read_unit, wanted, held, tokens)
             holds_rv = {L for L, d_ in desc["labels"].items() if "result_values" in (d_.get("properties") or {})}
             by_page = {}
@@ -723,7 +755,8 @@ def main():
         return [e for e in r.errors if e.get("record") == record_id]
 
     applied, refused = [], []
-    prefix = next((n["id"].rsplit("/", 2)[0] + "/" for n in doc["nodes"] if n["label"] == "Variable"), "")
+    prefix = (next((n["id"].rsplit("/", 2)[0] + "/" for n in doc["nodes"] if n["label"] == "Variable"), "")
+              or next((n["id"].rsplit("/", 2)[0] + "/" for n in doc["nodes"] if n["id"].count("/") >= 2), ""))
     for op in [o for o in ans.get("ops", []) if o.get("op") == "new_variable"]:
         try:
             vid = op["id"] if re.match(r"^[a-z]+:", op["id"]) else prefix + op["id"].lstrip("/")
@@ -795,6 +828,14 @@ def main():
         else:
             ops_.append(o)
     ans["ops"] = ops_
+    for op in ans.get("ops", []):   # a quote shortened with "..." is no verbatim quote: keep the piece printing the number
+        q_, v_ = op.get("quote"), op.get("value")
+        if isinstance(q_, str) and re.search(r"\.\.\.|…", q_) and isinstance(v_, dict):
+            nums_ = {f"{x:g}" for x in (v_.get("value"), v_.get("lower"), v_.get("upper")) if isinstance(x, (int, float))}
+            parts_ = [x.strip() for x in re.split(r"\s*(?:\.\.\.|…)\s*", q_) if x.strip()]
+            keep_ = [x for x in parts_ if any(re.search(r"(?<![\d.])" + re.escape(n_) + r"(?![\d])", x) for n_ in nums_)]
+            if keep_:
+                op["quote"] = max(keep_, key=len)
     for op in sorted(ans.get("ops", []), key=lambda o: o.get("op") == "resolve_note"):
       if op.get("op") == "new_variable":
         continue
@@ -906,7 +947,8 @@ def main():
                   else:
                       applied.append(op)
                   continue
-              v = {"status": "present", **(op.get("value") or {}), "evidence_ids": [f"r{k}"]}
+              v = {"status": "present", **{str(x).strip(): y for x, y in (op.get("value") or {}).items()},
+                   "evidence_ids": [f"r{k}"]}                  # a key written "as_reported " is as_reported
               if isinstance(v.get("at"), dict):          # one condition given bare: the schema holds a list
                   v["at"] = [v["at"]]
               if v.get("qualifier") and v["qualifier"] not in ("exact", "approximate"):
@@ -919,11 +961,10 @@ def main():
                       v.pop("upper")
               if isinstance(v.get("target"), str) and v["target"] not in nodes:
                   t_ = resolve(v["target"])
-                  if t_ is None:
-                      refused.append((op, f"target {v['target']!r} is no record"))
-                      props.update(json.loads(snapshot))
-                      continue
-                  v["target"] = t_
+                  if t_ is None:                     # a target that names no record: the value without it
+                      op.setdefault("_dropped", []).append(f"target {v.pop('target')!r} is no record")
+                  else:
+                      v["target"] = t_
               # comparison contexts (e.g. pressure_convention): settle them from the printed text, in canonical words
               mk = re.search(r"quantity (\w+)", contracts.get(f"{n['label']}.{op['property']}", ""))
               qk = mk.group(1) if mk else None
