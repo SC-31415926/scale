@@ -2661,7 +2661,8 @@ function checksLine(c) {
 // in this tab (sessionStorage), or on this device (localStorage) when the reader asks, and is sent only to the chosen
 // provider's API; never to the service, GitHub or anyone else. A reader's key is spent on their own account.
 const ANTHROPIC = "https://api.anthropic.com/v1/messages";
-const OWN_MODELS = [["claude-opus-5-5", "Claude Opus 5.5"], ["claude-sonnet-5-5", "Claude Sonnet 5.5"], ["claude-haiku-5-5", "Claude Haiku 5.5"]];
+// Kept by hand, newest of each family: a new model can change what a request may send, so it is tried before it is listed.
+const OWN_MODELS = [["claude-opus-5-6", "Claude Opus 5.6"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"], ["claude-haiku-5-5", "Claude Haiku 5.5"]];
 const PROVIDERS = {
   anthropic: { name: "Anthropic", host: "api.anthropic.com", hint: "sk-ant-...", keys: "https://platform.claude.com/settings/keys" },
   openai: { name: "OpenAI", host: "api.openai.com", hint: "sk-...", keys: "https://platform.openai.com/api-keys",
@@ -2677,12 +2678,15 @@ const WRAP_UP = "The reader asked for the answer now. Call no more tools: write 
 let answerNow = false;                                    // set by the progress card's Answer now button
 // The reader's keys: a list (scale-own-keys, JSON) and the one in use (scale-own-active), kept in this tab, or on this
 // device when the reader asks. Each key is {id, provider, key, model, workspace}; the one in use sets ownKey and the rest.
-const freshModel = (provider) => provider === "anthropic" ? OWN_MODELS[0][0] : PROVIDERS[provider].model;
+// A key saved with a model no longer listed moves to its family's newest (Sonnet stays Sonnet: the price the reader chose).
+const family = (model) => String(model || "").split("-")[1];
+const freshModel = (provider, old = "") => provider !== "anthropic" ? PROVIDERS[provider].model
+  : (OWN_MODELS.find(([m]) => family(m) === family(old)) || OWN_MODELS[0])[0];
 const goodModel = (provider, model) => provider === "anthropic" ? OWN_MODELS.some(([m]) => m === model)
   : !!model && !OWN_MODELS.some(([m]) => m === model);
 let ownKeys = [], ownActive = "", ownKeep = false;
 try { ownKeys = JSON.parse(store.get("scale-own-keys") || "[]").filter((k) => k && PROVIDERS[k.provider] && k.key); } catch { ownKeys = []; }
-for (const k of ownKeys) if (!goodModel(k.provider, k.model)) k.model = freshModel(k.provider);
+for (const k of ownKeys) if (!goodModel(k.provider, k.model)) k.model = freshModel(k.provider, k.model);
 ownActive = store.get("scale-own-active");
 ownKeep = !!inStore("localStorage", (s) => s.getItem("scale-own-keys"));
 const oldKey = store.get("scale-own-key");                // a key saved before the page kept a list
@@ -2690,7 +2694,7 @@ if (oldKey && !ownKeys.length) {
   const provider = PROVIDERS[store.get("scale-own-provider")] ? store.get("scale-own-provider") : "anthropic";
   const model = store.get("scale-own-model");
   ownKeep = !!inStore("localStorage", (s) => s.getItem("scale-own-key"));
-  ownKeys = [{ id: "k1", provider, key: oldKey, model: goodModel(provider, model) ? model : freshModel(provider), workspace: "" }];
+  ownKeys = [{ id: "k1", provider, key: oldKey, model: goodModel(provider, model) ? model : freshModel(provider, model), workspace: "" }];
   ownActive = "k1";
 }
 for (const k of ["scale-own-key", "scale-own-provider", "scale-own-model"]) store.set(k, "", false);

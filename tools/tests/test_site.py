@@ -1361,3 +1361,19 @@ def test_a_primary_button_keeps_its_colour_under_the_pointer():
     """Its label is white: the pale background .gx-btn takes on hover would hide it."""
     css = (REPO / "site/explorer.css").read_text(encoding="utf-8")
     assert css.index(".gx-btn:hover {") < css.index("\n.gx-btn-primary:hover { background: var(--link-ink);")
+
+
+def test_a_key_saved_with_an_older_model_moves_to_the_newest_of_its_family():
+    node = node_or_skip()
+    js = (REPO / "site/explorer.js").read_text(encoding="utf-8")
+    rule = js[js.index("const OWN_MODELS = "):js.index("let ownKeys = []")]
+    script = ("const window = {}, $ = () => ({}), store = { get: () => '', set() {} };\n" + rule
+              + "console.log(JSON.stringify([OWN_MODELS.map(([m]) => goodModel('anthropic', m)),"
+              " ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5', 'other', ''].map((m) => [goodModel('anthropic', m), freshModel('anthropic', m)]),"
+              " freshModel('openai', 'claude-sonnet-5-5')]));")
+    run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    listed, moved, openai = json.loads(run.stdout)
+    assert listed == [True] * 3 and openai == "gpt-5"
+    assert [ok for ok, _ in moved] == [False] * 5
+    assert [m.split("-")[1] for _, m in moved] == ["opus", "sonnet", "haiku", "opus", "opus"]
