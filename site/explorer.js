@@ -2,7 +2,7 @@
 // the whole graph is drawn by a force layout (circle area by connectivity, colour by label), its labels and
 // relationship types filter it, and a node's properties, evidence and neighbours show on the right. "Search by asking"
 // lists the evidence that matches; signed in, the SCALE service answers in words by SCALE's query-graph skill, within
-// its own budget. A reader may instead give their own API key (Anthropic, OpenAI or OpenRouter): the page then calls that
+// its own budget. A reader may instead give their own API key (Anthropic, OpenAI or another provider): the page then calls that
 // provider's API itself (the key goes nowhere else) and runs the model's query plans here, by the same skill. Curating needs the service.
 // Search, query plans and descriptions run SCALE's own code in a worker (worker.js).
 import { readBundle, readBundleDocument, streamDocument, documentFits, notAnsweredHere, outOfMemory } from "./bundle.js";
@@ -2657,7 +2657,7 @@ function checksLine(c) {
 // The service's question loop (service/scaleweb/agent.py, answer), run in this page: the model, called from this
 // browser with the reader's key, follows the query-graph skill (data/query-graph.md, written by `scale site build`)
 // through describe, stats, search and query, which run SCALE's own code here (worker.js). The reader picks the
-// provider: Anthropic (its Messages API), or OpenAI or OpenRouter (OpenAI's chat completions format). The key is kept
+// provider: Anthropic (its Messages API), or any service in OpenAI's chat completions format (PROVIDERS). The key is kept
 // in this tab (sessionStorage), or on this device (localStorage) when the reader asks, and is sent only to the chosen
 // provider's API; never to the service, GitHub or anyone else. A reader's key is spent on their own account.
 const ANTHROPIC = "https://api.anthropic.com/v1/messages";
@@ -2669,7 +2669,35 @@ const PROVIDERS = {
     url: "https://api.openai.com/v1/chat/completions", model: "gpt-5", limit: "max_completion_tokens" },
   openrouter: { name: "OpenRouter", host: "openrouter.ai", hint: "sk-or-...", keys: "https://openrouter.ai/settings/keys",
     url: "https://openrouter.ai/api/v1/chat/completions", model: "openai/gpt-5", limit: "max_tokens" },
+  gemini: { name: "Google Gemini", host: "generativelanguage.googleapis.com", hint: "", keys: "https://aistudio.google.com/apikey",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "", limit: "max_tokens" },
+  mistral: { name: "Mistral", host: "api.mistral.ai", hint: "", keys: "https://console.mistral.ai/api-keys",
+    url: "https://api.mistral.ai/v1/chat/completions", model: "", limit: "max_tokens" },
 };
+// Any other service that takes OpenAI's chat completions format (a university's own, a model on this computer): the
+// reader gives its address. Each address is a provider of its own, "other:<address>", so that a key and an approval
+// given for one never reach another. Only https, or this computer. KNOWN are addresses the form suggests: a university
+// asks for its own to be added here. Virginia Tech's service refuses a longer reply that is not streamed.
+const KNOWN = {
+  "https://llm-api.arc.vt.edu/api/v1": { name: "Virginia Tech ARC", model: "GLM-5.3", keys: "https://llm.arc.vt.edu", output: 8000 },
+};
+const OTHER = { name: "Other", host: "the address you give", hint: "", keys: "", model: "" };
+function serviceAddress(text) {
+  let u;
+  try { u = new URL(String(text).trim()); } catch { throw new Error("Give the service's address, such as https://llm.example.edu/v1"); }
+  const here = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  if (u.protocol !== "https:" && !(here && u.protocol === "http:")) throw new Error("The address must start with https://, unless the service runs on this computer.");
+  if (u.username || u.password || u.search || u.hash) throw new Error("Give the address alone: no user name, key or ? part.");
+  return { here, base: (u.origin + u.pathname).replace(/\/+$/, "").replace(/\/chat\/completions$/, ""), host: u.host };
+}
+function otherProvider(text) {
+  const { base, host, here } = serviceAddress(text), id = `other:${base}`;
+  PROVIDERS[id] ||= { ...OTHER, name: host, limit: "max_tokens", output: 8000, ...KNOWN[base], host, here, base, url: `${base}/chat/completions` };
+  return id;
+}
+try {                                                     // the addresses of the saved keys, before the keys are read
+  for (const k of JSON.parse(store.get("scale-own-keys") || "[]")) if (String(k?.provider).startsWith("other:")) otherProvider(k.provider.slice(6));
+} catch { /* an entry that cannot be read is left out below */ }
 // A question runs until the model answers: no token budget, no turn limit and no tool result cut short, so that the
 // answer rests on every row the model asked for. The reader may stop it (Answer now), and the model then answers from
 // the rows it has; the cost line says what it spent.
@@ -2782,6 +2810,7 @@ function markCache(messages) {
 const whole = (obj) => typeof obj === "string" ? obj : JSON.stringify(obj);
 
 async function claude(body) {
+  if (ownProvider !== "anthropic") throw new Error("The key in use was changed while this was running: start it again.");
   const fallback = !body.model.startsWith("claude-haiku");          // a declined request is answered by another model
   const r = await fetch(ANTHROPIC, { method: "POST", headers: {
     "content-type": "application/json", "x-api-key": ownKey, "anthropic-version": "2023-06-01",
@@ -2797,11 +2826,13 @@ async function claude(body) {
   if (/anthropic-workspace-id|scoped to a workspace/i.test(why)) throw new Error(`Anthropic's API answered: ${why} Under Your API key, edit the key and give its Workspace ID (Claude Console, Settings, Workspaces), or use a key created inside a workspace.`);
   throw new Error(`Anthropic's API answered: ${why}`);
 }
-// OpenAI's chat completions format, which OpenAI and OpenRouter both take: the same tools, as functions.
+// OpenAI's chat completions format, which every provider but Anthropic takes here: the same tools, as functions.
 async function chat(provider, body) {
   const p = PROVIDERS[provider];
+  if (provider !== ownProvider) throw new Error("The key in use was changed while this was running: start it again.");   // never one provider's key to another
   const r = await fetch(p.url, { method: "POST", headers: { "content-type": "application/json", "Authorization": `Bearer ${ownKey}` },
-    body: JSON.stringify(body) });
+    body: JSON.stringify(body) }).catch(() => { throw new Error(`${p.name} could not be reached from this page. It may need a VPN, `
+      + `or not accept requests from web pages${p.here ? " (a model on this computer has to allow this site: for Ollama, its OLLAMA_ORIGINS setting)" : ""}.`); });
   const j = await r.json().catch(() => ({}));
   if (r.ok && !j.error) return j;
   const why = j.error?.message || `HTTP ${r.status}`;
@@ -2881,7 +2912,7 @@ async function modelLoop({ system, tools, first, run, stop = "", wrapUp, stopNow
       cut = r.stop_reason === "max_tokens";
     } else {
       gate(provider);
-      const r = await chat(provider, { model, messages, tools: chatTools, [PROVIDERS[provider].limit]: OWN_OUTPUT });
+      const r = await chat(provider, { model, messages, tools: chatTools, [PROVIDERS[provider].limit]: PROVIDERS[provider].output || OWN_OUTPUT });
       out.calls += 1;
       if (!alive()) return null;
       out.inTok += r.usage?.prompt_tokens || 0; out.cacheTok += r.usage?.prompt_tokens_details?.cached_tokens || 0;
@@ -2981,7 +3012,7 @@ async function plainReply(provider, model, messages, use) {
     if (r.stop_reason === "refusal") throw new Error("The model declined the request.");
     return (r.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
   }
-  const r = await chat(provider, { model, messages: [{ role: "system", content: system }, ...rest], [PROVIDERS[provider].limit]: OWN_OUTPUT });
+  const r = await chat(provider, { model, messages: [{ role: "system", content: system }, ...rest], [PROVIDERS[provider].limit]: PROVIDERS[provider].output || OWN_OUTPUT });
   use.inTok += r.usage?.prompt_tokens || 0; use.cacheTok += r.usage?.prompt_tokens_details?.cached_tokens || 0;
   use.outTok += r.usage?.completion_tokens || 0;
   const choice = r.choices?.[0] || {}, msg = choice.message || {};
@@ -3104,7 +3135,7 @@ function renderOwnKey() {
   btn.classList.toggle("gx-ownkey-btn-set", !!ownKey);
   btn.classList.toggle("gx-ownkey-btn-unset", !ownKey);
   btn.title = ownKey ? `Questions are answered with your ${PROVIDERS[ownProvider].name} key ${tail(ownKey)} (${modelLabel()}); click to switch or add keys`
-    : "No API key set: questions list the matching evidence. Click to add your own key (Anthropic, OpenAI or OpenRouter) and have them answered in words";
+    : "No API key set: questions list the matching evidence. Click to add your own key (Anthropic, OpenAI, your university's service or another) and have them answered in words";
   $("search-input").placeholder = ownKey ? "Ask a question..." : "Search by asking...";
 }
 // Saved keys show which one is in use. The shared add/edit form opens on request, or for the first key.
@@ -3114,9 +3145,9 @@ function ownKeyMenu(note = "") {
   const editing = ownKeys.find((k) => k.id === ownForm.editing);
   const formOpen = !ownKeys.length || ownForm.open || !!editing;
   const shown = ownForm.provider || editing?.provider || (ownKeys.length ? ownProvider : "anthropic");
-  const p = PROVIDERS[shown];
+  const isOther = shown.startsWith("other"), p = PROVIDERS[shown] || OTHER;
   const sameKey = editing && editing.provider === shown;
-  const model = sameKey ? editing.model : freshModel(shown);
+  const model = sameKey ? editing.model : isOther ? "" : freshModel(shown);
   box.innerHTML = `
     ${!ownKeys.length ? `<p class="gx-ownkey-note">Add a key to answer questions in words.</p>` : ""}
     ${note ? `<p class="gx-account-note gx-err" role="alert">${esc(note)}</p>` : ""}
@@ -3130,21 +3161,27 @@ function ownKeyMenu(note = "") {
       </div>`).join("")}</div>` : ""}
     ${formOpen ? `<form class="gx-ownkey-form" id="ownkey-form" aria-label="${editing ? "Edit key" : "Add key"}">
       <div class="gx-ownkey-formhead">${editing ? "Edit key" : "Add key"}${ownKeys.length ? `<button type="button" class="gx-ownkey-act" id="ownkey-cancel">Cancel</button>` : ""}</div>
-      <label>Provider<select class="gx-select" id="ownkey-provider">${Object.entries(PROVIDERS).map(([k, v]) =>
-        `<option value="${k}"${k === shown ? " selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>
+      <label>Provider<select class="gx-select" id="ownkey-provider">${Object.entries(PROVIDERS).filter(([, v]) => !v.base).map(([k, v]) =>
+        `<option value="${k}"${k === shown ? " selected" : ""}>${esc(v.name)}</option>`).join("")}<option value="other"${isOther ? " selected" : ""}>Other (your university, Ollama, ...)</option></select></label>
+      ${isOther ? `<label>Service address<input type="text" id="ownkey-address" autocomplete="off" spellcheck="false" inputmode="url"
+        placeholder="https://llm.example.edu/v1" value="${esc(p.base || "")}" list="ownkey-known" aria-describedby="ownkey-address-help"></label>
+        <datalist id="ownkey-known">${Object.entries(KNOWN).map(([a, k]) => `<option value="${esc(a)}">${esc(k.name)}</option>`).join("")}</datalist>
+        <small class="gx-ownkey-help" id="ownkey-address-help">Any service that is OpenAI-compatible; its documentation gives this address, often ending in /v1. Use your own key. For a model on this computer, no key is needed.</small>` : ""}
       <label>API key<input type="password" id="ownkey-input" autocomplete="off" spellcheck="false"
         placeholder="${sameKey ? `${tail(editing.key)} kept; paste another to replace it` : p.hint}"></label>
       <label>Model${shown === "anthropic"
         ? `<select class="gx-select" id="ownkey-model">${OWN_MODELS.map(([m, n]) => `<option value="${m}"${m === model ? " selected" : ""}>${n}</option>`).join("")}</select>`
-        : `<input type="text" id="ownkey-model" autocomplete="off" spellcheck="false" value="${esc(model)}" placeholder="${esc(p.model)}">`}</label>
+        : `<input type="text" id="ownkey-model" autocomplete="off" spellcheck="false" value="${esc(model)}" placeholder="${esc(p.model || "as the service names it")}">`}</label>
       ${shown === "anthropic" ? `<details class="gx-ownkey-advanced"${sameKey && editing.workspace ? " open" : ""}><summary>Advanced</summary>
         <label>Workspace ID<input type="text" id="ownkey-workspace" autocomplete="off" spellcheck="false" aria-describedby="ownkey-workspace-help"
           placeholder="wrkspc_..." value="${esc(sameKey ? editing.workspace || "" : "")}"></label>
         <small id="ownkey-workspace-help">Only for a key not scoped to a workspace.</small></details>` : ""}
+      <p class="gx-account-note gx-err" id="ownkey-error" role="alert"></p>
       <button class="gx-btn gx-btn-primary" type="submit">${editing ? "Save changes" : "Save key"}</button>
     </form>` : `<button class="gx-ownkey-act gx-ownkey-add" type="button" id="ownkey-add" aria-expanded="false">+ Add key</button>`}
     <p class="gx-ownkey-note">Stored in this browser, sent only to ${esc(p.host)}.
-      <a href="${p.keys}" target="_blank" rel="noopener">Use a key with a spend limit.</a></p>
+      ${p.keys ? `<a href="${p.keys}" target="_blank" rel="noopener">${isOther ? "Get your own key; do not share it." : "Use a key with a spend limit."}</a>` : ""}
+      ${formOpen && shown !== "anthropic" ? "Models differ in how well they curate: check the values before you contribute." : ""}</p>
     <div class="gx-ownkey-footer">
       <label class="gx-ownkey-keep" title="Otherwise, keys are kept until this tab closes"><input type="checkbox" id="ownkey-keep"${ownKeep ? " checked" : ""}>Remember on this device</label>
       ${ownKeys.length ? `<button class="gx-ownkey-act" type="button" id="ownkey-forget" aria-label="Forget all keys">Forget all</button>` : ""}
@@ -3165,15 +3202,22 @@ function ownKeyMenu(note = "") {
     (editing ? [...box.querySelectorAll("[data-edit]")].find((b) => b.dataset.edit === editing.id) : $("ownkey-add")).focus();
   });
   $("ownkey-provider")?.addEventListener("change", (e) => { ownForm = { ...ownForm, provider: e.target.value }; ownKeyMenu(); $("ownkey-provider").focus(); });
+  $("ownkey-address")?.addEventListener("change", (e) => {  // a known service's usual model, unless one is given
+    const known = KNOWN[e.target.value.trim().replace(/\/+$/, "")];
+    if (known && !$("ownkey-model").value.trim()) $("ownkey-model").value = known.model;
+  });
   $("ownkey-keep").onchange = (e) => { ownKeep = e.target.checked; useOwnKeys(); };
   $("ownkey-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const key = $("ownkey-input").value.trim() || (sameKey ? editing.key : "");   // a key is never carried to another provider
-    if (!key) { ownKeyMenu(`Paste your ${p.name} API key first.`); $("ownkey-input").focus(); return; }
+    let provider = shown;
+    if (isOther) try { provider = otherProvider($("ownkey-address").value); } catch (err) { $("ownkey-error").textContent = err.message; $("ownkey-address").focus(); return; }
+    const sameKey = editing && editing.provider === provider;                     // the same address too
+    const key = $("ownkey-input").value.trim() || (sameKey ? editing.key : "") || (PROVIDERS[provider].here ? "none" : "");   // a key is never carried to another provider
+    if (!key) { $("ownkey-error").textContent = `Paste your ${PROVIDERS[provider].name} API key first.`; $("ownkey-input").focus(); return; }
     const m = $("ownkey-model").value.trim();
-    if (!goodModel(shown, m)) { ownKeyMenu("Give a model name."); $("ownkey-model").focus(); return; }
-    const entry = { id: editing?.id || `k${Date.now().toString(36)}`, provider: shown, key, model: m, workspace: $("ownkey-workspace")?.value.trim() || "" };
-    ownKeys = editing ? ownKeys.map((k) => k.id === editing.id ? entry : k) : [...ownKeys.filter((k) => !(k.provider === shown && k.key === key)), entry];
+    if (!goodModel(provider, m)) { $("ownkey-error").textContent = "Give a model name."; $("ownkey-model").focus(); return; }
+    const entry = { id: editing?.id || `k${Date.now().toString(36)}`, provider, key, model: m, workspace: $("ownkey-workspace")?.value.trim() || "" };
+    ownKeys = editing ? ownKeys.map((k) => k.id === editing.id ? entry : k) : [...ownKeys.filter((k) => !(k.provider === provider && k.key === key && (!isOther || k.model === m))), entry];
     ownActive = entry.id; ownForm = { editing: "", provider: "" };
     useOwnKeys(); renderOwnKey();
     box.hidden = true; $("ownkey-btn").setAttribute("aria-expanded", "false");

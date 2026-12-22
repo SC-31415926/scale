@@ -73,6 +73,34 @@ def node_or_skip():
     return node
 
 
+def test_a_service_added_by_its_address_is_its_own_provider_and_only_https_or_this_computer():
+    node = node_or_skip()
+    js = (REPO / "site/explorer.js").read_text(encoding="utf-8")
+    rule = js[js.index("const PROVIDERS = {"):js.index("// A question runs until the model answers")]
+    saved = json.dumps([{"provider": "other:https://llm.saved.edu/v1", "key": "k"}, {"provider": "other:http://evil.example/v1"}, None])
+    ok = ["https://llm.example.edu/v1/", "https://llm.example.edu/v1/chat/completions", "http://localhost:11434/v1", "https://other.edu/v1"]
+    bad = ["", "llm.example.edu", "http://llm.example.edu/v1", "javascript:alert(1)", "https://u:p@llm.example.edu/v1",
+           "https://llm.example.edu/v1?key=1", "http://localhost.example.edu/v1"]
+    script = (f"const store = {{ get: () => {json.dumps(saved)} }};\n" + rule
+              + f"const said = (t) => {{ try {{ return otherProvider(t); }} catch (e) {{ return e.message; }} }};"
+              f"console.log(JSON.stringify({{ ok: {json.dumps(ok)}.map(said), bad: {json.dumps(bad)}.map(said), all: PROVIDERS, arc: PROVIDERS[otherProvider(Object.keys(KNOWN)[0])] }}));")
+    run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
+    assert out["ok"] == ["other:https://llm.example.edu/v1"] * 2 + ["other:http://localhost:11434/v1", "other:https://other.edu/v1"]
+    assert not any(said.startswith("other:") for said in out["bad"])
+    assert "other:https://llm.saved.edu/v1" in out["all"] and "other:http://evil.example/v1" not in out["all"]
+    assert out["all"]["other:https://llm.example.edu/v1"]["url"] == "https://llm.example.edu/v1/chat/completions"
+    # every provider is https and names the host its key goes to; Virginia Tech's refuses a reply over 8,000 tokens
+    for name, p in out["all"].items():
+        if "url" in p and not p.get("here"):
+            assert p["url"].startswith("https://") and p["url"].split("/")[2] == p["host"], name
+    assert out["arc"]["name"] == "Virginia Tech ARC" and out["arc"]["output"] == 8000 and out["arc"]["host"] == "llm-api.arc.vt.edu"
+    # a key goes only to the provider it was saved for, also when the reader switches while a question runs
+    assert js.count("if (provider !== ownProvider) throw") == 1 and 'if (ownProvider !== "anthropic") throw' in js
+    assert "const sameKey = editing && editing.provider === provider;" in js
+
+
 def run_node(node, script, timeout=300):
     run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=timeout)
     assert run.returncode == 0, run.stderr
@@ -570,7 +598,7 @@ def test_the_explorer_runs_scales_own_tools_and_sends_a_readers_key_only_to_thei
     assert "ownKey" not in service_call and "worker.postMessage({ id, ...msg })" in js
     # a reader's own key is sent once, in the one request to Anthropic's API, by the query-graph skill the site carries
     assert js.count('"x-api-key"') == 1 and 'const ANTHROPIC = "https://api.anthropic.com/v1/messages"' in js
-    # or, for OpenAI or OpenRouter, once as a bearer token to the chosen provider's chat completions endpoint, and never
+    # or, for any other provider, once as a bearer token to the chosen provider's chat completions endpoint, and never
     # carried over to another provider
     assert js.count("Bearer ${ownKey}") == 1 and js.count("fetch(p.url") == 1
     assert 'url: "https://api.openai.com/v1/chat/completions"' in js and 'url: "https://openrouter.ai/api/v1/chat/completions"' in js
