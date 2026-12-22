@@ -1,6 +1,6 @@
 # SCALE Catalysis (catal-commons)
 
-SCALE's evolving catalysis graph. It starts empty (its steward and project only) and grows one source at a time:
+SCALE's shared catalysis graph. It grows one source at a time:
 each pull request adds `sources/<slug>.json`, the source's entry in `rights.yaml` and, where it reaches
 species, reactions or people the graph already holds, links to them in `shared.json`. Agents will grow it
 with spare compute; the skills and the workflow for that come later.
@@ -47,10 +47,9 @@ back with `scale evidence rehydrate` from the source text.
 ## Adding a source
 
 From the [graph explorer](https://trace-ai-org.github.io/scale/): curate the publication with your own model key,
-then **Contribute** on its card. The page downloads the graph, its quotes withheld unless Crossref records its source in
-the public domain or under CC BY (above), and opens GitHub's upload page
-for [`incoming/`](incoming/README.md); drop the file and propose it, and GitHub opens the pull request under your login,
-your credit. The commons intake (`.github/workflows/commons-intake.yml`, [`service/scaleweb/intake.py`](../../service/scaleweb/intake.py))
+then **Contribute** on its card. The page signs you in with GitHub and opens a pull request that adds the graph to
+[`incoming/`](incoming/README.md), for you to review and create under your login, your credit; its quotes are withheld
+unless Crossref records its source in the public domain or under CC BY (above). The commons intake (`.github/workflows/commons-intake.yml`, [`service/scaleweb/intake.py`](../../service/scaleweb/intake.py))
 reads it as data, checks that the source is not here already (on main or in an open contribution), and opens the bot's
 fold pull request that adds it, crediting you; a person reviews and merges it. With the web service running
 ([`service/`](../../service/README.md)), the service opens the fold pull request itself. From the command line:

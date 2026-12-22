@@ -21,3 +21,7 @@
   kept the private graph's access in the copy (`pagelab.public_copy`), so its contribution was refused.
 - **A contribution no longer carries the contributor's project and lab ids (tools; no schema change).** The records were
   left out, but the header's stewardship still named them in the pull request (`commons.contribution`).
+- **The README says how to use the explorer, curate and contribute as they are now (docs).** One Contribute section covers
+  the explorer and the agent paths, what is shared and what is withheld; Install names the PyPI release and says when the
+  current code is needed (a graph on a newer schema). The pages that called the commons empty, or said that no release
+  existed, are corrected.

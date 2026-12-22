@@ -1,11 +1,11 @@
 # Graphs
 
-The knowledge graphs SCALE curates and shares; the methanol-synthesis graph is the repository's one real example
+The knowledge graphs SCALE curates and shares: the commons, and the methanol-synthesis graph as a finished example
 (the synthetic examples are in `domain/examples/`).
 
 | folder | what it is |
 |---|---|
-| [`catal-commons/`](catal-commons/README.md) | SCALE's evolving catalysis graph, grown one source at a time through pull requests (empty so far) |
+| [`catal-commons/`](catal-commons/README.md) | SCALE's shared catalysis graph, grown one source at a time through pull requests |
 | [`methanol-synthesis-pre1966/`](methanol-synthesis-pre1966/README.md) | methanol synthesis from CO/CO2 + H2, literature published before 1966: 105 sources |
 
 ## A graph here
@@ -48,6 +48,6 @@ The records themselves are CC-BY-4.0 ([governance/licensing.md](../governance/li
 ## Not yet
 
 - The improved skills for finding, downloading and curating sources, and the agents that grow the commons with spare
-  compute; until then a source is added by a pull request following the `curate-corpus` skill.
+  compute; until then people add sources ([Contribute](../README.md#contribute)).
 - Merging graphs into bundles, and how the community shares and reuses graphs legally: settled once the commons and
   a few more graphs are curated.

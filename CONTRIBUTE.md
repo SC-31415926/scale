@@ -48,11 +48,12 @@ Nothing is shared until you say "approved", and nothing is written to the common
 
 | path | needs | best for |
 |---|---|---|
-| **A. Web page**: curate and *Contribute to the commons* in the browser | a GitHub account; the SCALE web service ([service/](service/README.md)) running for your group | trying it once, no install |
+| **A. Web page**: *Curate a source*, then *Contribute* on the graph's card, in the [graph explorer](https://trace-ai-org.github.io/scale/) ([steps](README.md#contribute)) | a GitHub account and your own Anthropic, OpenAI or OpenRouter key | trying it once, no install |
 | **B. Copy-paste prompt** (below) into Codex, Cursor or another coding agent | [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh \| sh`); Tesseract only for scanned PDFs | agents other than Claude Code |
 | **C. By hand** | uv | full control: [graphs/catal-commons/README.md](graphs/catal-commons/README.md) |
 
-A chatbot without a shell (no tool use) cannot run the checks, so use the command, path A or path B.
+A chatbot without a shell (no tool use) cannot run the checks, so use the command, path A or path B. Path A makes no
+review sheet: check the values against the paper yourself before you contribute.
 
 ## Path B: the prompt
 

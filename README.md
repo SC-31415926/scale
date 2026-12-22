@@ -19,9 +19,10 @@ with its source, its reported unit, a short verbatim quote and its uncertainty, 
 | I want to | Go to |
 |---|---|
 | look at a graph and ask it questions, with nothing to install | [the graph explorer](https://trace-ai-org.github.io/scale/) ([how to use it](#use-the-graph-explorer)) |
+| turn my papers and data tables into a graph, in the browser | [Curate a source](#curate-your-own-sources) |
+| share a graph or a paper with everyone | [Contribute](#contribute) |
 | have my AI agent query SCALE | [`agents/`](agents/README.md): an instruction file and the MCP setup |
-| add my paper | [Contribute your first paper](#contribute-your-first-paper) |
-| turn my own data and papers into a private graph | [Your own data](#your-own-data) |
+| keep my group's data in a private repository | [Your own data](#your-own-data) |
 | suggest a change or report an error | [Suggest a change](#suggest-a-change) |
 | install the tools, or develop SCALE | [Install](#install) · [Develop](#develop) |
 
@@ -30,22 +31,17 @@ with its source, its reported unit, a short verbatim quote and its uncertainty, 
 [trace-ai-org.github.io/scale](https://trace-ai-org.github.io/scale/) runs SCALE's own code in your browser
 (Pyodide), so a search or a query plan there gives the same rows as `scale graph search` and `scale graph query`.
 
-1. **Pick a graph** in the left panel. *Methanol Synthesis* (105 sources before 1966) is the curated one. *Open a
-   graph or bundle* opens a file of your own, such as the graph `/first-paper` gives you.
+1. **Pick a graph** in the left panel. *SCALE Catalysis* is catal-commons, the shared graph that grows with each
+   contribution; *Methanol Synthesis Pre-1966* is an example of 105 sources. **Open a graph or bundle** opens a file of
+   your own.
 2. **Explore it.** The right panel filters by node label and relationship type. Click a node to see its properties,
-   its verbatim evidence and its neighbours; double-click it to expand its neighbourhood.
-3. **Search by asking.** Without an API key, the search bar lists the evidence quotes that match. To get answers in
-   words, click **Set an API key** in the toolbar, choose Anthropic, OpenAI or OpenRouter, and paste your key. The
-   button turns green and names the model. You can save several keys and switch between them. Keys stay in your
-   browser and go only to their provider; use a key with a low spend limit. A question is answered in a few model
-   calls (usually two): the model writes a query plan, the plan runs in your browser, and the model writes the answer
-   from the rows it returned, checked by code. The **answer depth** slider beside the question box sets how much it
-   tries: **Fast** (the default; at most 5 calls), **Thorough** (more context and revisions, and a second search over
-   the whole graph before it reports that nothing was found; at most 7 calls) or **Deep** (the model runs the tools
-   itself over many turns: slower and costlier, for discovery, exhaustive lists and proposals; while it runs, **Answer
-   now** stops further queries and has the model answer from the rows it already has). Your choice is remembered, and
-   an answer that finds nothing offers the next depth in one click.
-4. **Ask the three kinds of question**, naming the conditions that matter. For example:
+   its evidence and its neighbours; double-click it to expand its neighbourhood.
+3. **Ask.** Without an API key, the search bar lists the evidence that matches. For answers in words, click **Set an
+   API key**, choose Anthropic, OpenAI or OpenRouter, and paste your key. Keys stay in your browser and go only to their
+   provider; use one with a low spend limit. The model writes a query plan, the plan runs in your browser, and the model
+   writes the answer from the rows it returned, checked by code. The **answer depth** slider sets how much it tries:
+   **Fast** (the default), **Thorough** or **Deep** ([docs/answering.md](docs/answering.md)).
+4. **Name the conditions that matter.** For example:
    - *Which Cu–Zn catalysts were tested at or below 300 °C, and what did they produce?*
    - *Has CO2 hydrogenation to methanol over copper been reported, and in which sources?*
    - *Which catalysts were found nearly inactive, and what reason did the authors give?*
@@ -53,19 +49,64 @@ with its source, its reported unit, a short verbatim quote and its uncertainty, 
    the query plans behind it, and a **Limits** line says what the graph could not answer. The model's own
    extrapolations, if any, are in a separate, labelled paragraph.
 
-6. **Curate sources.** **Curate a source** in the toolbar takes up to 5 files at once (`.pdf`, `.csv`, `.xlsx`, `.txt`), papers and
-   data tables together, all into one graph in your browser, with nothing uploaded; a graph or a bundle you have opens
-   with **Open a graph or bundle**. You confirm how a table is read; a paper is curated with your key (the page reads the PDF, the model fills its graph with
-   SCALE's curation tools run in the page). **Download** the private graph (one zip, with a manifest from which
-   `scale add-source` rebuilds it): the browser keeps only a working copy ([docs/data.md](docs/data.md#in-the-graph-explorer-with-nothing-to-install-curate-a-source)).
+### Curate your own sources
 
-With the SCALE web service ([`service/`](service/README.md), not yet public), signed-in readers can also curate a
-paper on the page with no API key of their own, and contribute a graph in one click.
+**Curate a source**, in the toolbar, turns up to 5 files at once (`.pdf`, `.csv`, `.xlsx`, `.txt`) into one graph in your
+browser: papers, patents, theses, reports and data tables, in any mix.
+
+1. **Choose the files.** They go into a new local graph, Private unless you choose Public.
+2. **Confirm each table.** The page shows how it reads every column, and adds nothing until you agree.
+3. **Let the model read each paper.** This needs your API key: the paper's text goes only to that provider (its DOI is also
+   looked up at Crossref).
+4. **Download the graph.** The browser keeps only a working copy; the download is the one to keep, and **Open a graph or
+   bundle** reopens it.
+
+On the graph's card you can rename it, delete it from this browser, or [contribute](#contribute) it. Details:
+[docs/data.md](docs/data.md#in-the-graph-explorer-with-nothing-to-install-curate-a-source).
+
+## Contribute
+
+Contributed graphs join [catal-commons](graphs/catal-commons/README.md), the shared catalysis graph, one source at a
+time, and each records who contributed it. You need a GitHub account.
+
+| I have | do this |
+|---|---|
+| a graph in the explorer | press **Contribute** on its card |
+| a paper, and Claude Code | run `/first-paper <DOI>` in a clone of this repository ([CONTRIBUTE.md](CONTRIBUTE.md)) |
+| a paper, and another coding agent (Codex, Cursor, …) | paste [the prompt](CONTRIBUTE.md#path-b-the-prompt) |
+| a correction, or a paper I would like to see added | open an issue ([Suggest a change](#suggest-a-change)) |
+
+**From the explorer.** A Public graph goes as it is. A Private graph is never sent itself: you tick the sources that may
+be public, the page makes a public copy of them, and you contribute the copy. You then sign in with GitHub and create
+the pull request under your own name. The graph must hold a paper or another source; data tables go with the paper they
+are linked to, not alone.
+
+**With an agent.** It takes the agent about an hour and you about 20 minutes. You get your paper as a graph, a digest of
+its answers to the three questions, and `review-values.md`, every number beside the text it came from. Nothing is
+shared until you say "approved".
+
+**What is shared.** The records: values with their units and conditions, claims in the curator's words, and where in the
+source each one is stated. The PDF is never sent. Quotes are kept only when the source is in the public domain or under
+CC BY, and withheld otherwise. Contribute only what you may make public; what is on GitHub cannot be fully taken back.
+
+### How a contribution is checked
+
+| check | by | catches |
+|---|---|---|
+| validation against the schema | tool | records that are not valid |
+| the licence and quotation checks | tool | quoted text beyond what the source's licence allows |
+| `scale review values` and `review-values.md` | tool, then you (the agent paths) | numbers that differ from their printed text: a misread table cell, a shifted column, an OCR digit |
+| the pull request | a SCALE reviewer | anything left; one approval merges it ([review policy](governance/review-policy.yaml)) |
+
+From the explorer, check the values against the paper yourself before you contribute. A bot reads your pull request, says
+what it could add, and opens the one that adds it, crediting you; yours is then closed
+([how it works](graphs/catal-commons/incoming/README.md)). Credit:
+[governance/credit-and-authorship.md](governance/credit-and-authorship.md).
 
 ## Your own data
 
-Your measurements, calculations and the papers you work from become a graph of your own, kept in a private data
-repository that is never this one ([docs/data.md](docs/data.md#your-own-data-from-any-source)):
+On the command line, your measurements, calculations and the papers you work from become a graph of your own, kept in a
+private data repository that is never this one ([docs/data.md](docs/data.md#your-own-data-from-any-source)):
 
 ```bash
 pip install "scale-catal[pdf]"     # [pdf]: reading PDFs
@@ -79,35 +120,6 @@ git add -A && git commit -m "first data"                             # the durab
 
 Open `graphs/lab.json` in the [graph explorer](#use-the-graph-explorer) (*Open a graph or bundle*) to look at it, or
 ask an agent "turn this file into a graph": the add-source skill does the same and asks you only what is uncertain.
-
-## Contribute your first paper
-
-Sharing one paper takes an agent about an hour and you about 20 minutes of checking. The full walkthrough, with a
-prompt to copy, is [CONTRIBUTE.md](CONTRIBUTE.md).
-
-| path | what you need | available |
-|---|---|---|
-| `/first-paper <DOI>` in Claude Code, in a clone of this repository | Claude Code and [uv](https://docs.astral.sh/uv/) | now |
-| [the copy-paste prompt](CONTRIBUTE.md#path-b-the-prompt) in Codex, Cursor or another coding agent | a coding agent that can run commands, and uv | now |
-| *Curate* on the web page, with your own API key | an Anthropic, OpenAI or OpenRouter key | now |
-| *Contribute to the commons* on the web page | a GitHub account | once the web service runs |
-
-A chatbot that cannot run commands cannot run the checks, so use one of the first two paths. Each runs the same
-steps: extract the paper into a graph, check it, and show you the result. You get your paper as a graph (open it in
-the explorer), a digest of its answers to the three questions, and `review-values.md`, every number beside the text
-it came from. Nothing is shared until you say "approved".
-
-### How a contribution is checked
-
-| check | by | catches |
-|---|---|---|
-| `scale source check` | tool | records that are not valid against the schema and the domain's checklist |
-| `scale review values` | tool | numbers that differ from their own printed text, or that the cited quotes do not print: a misread table cell, a shifted column, an OCR digit |
-| `review-values.md` | you | the flagged values; values read off a figure or written in words; every Claim (the authors' statement, not the agent's conclusion) |
-| the quotation cap and licence checks | CI | quoted text beyond what the source's rights allow |
-| the pull request | a SCALE reviewer | anything left; one approval merges it ([review policy](governance/review-policy.yaml)) |
-
-Contributors are credited ([governance/credit-and-authorship.md](governance/credit-and-authorship.md)).
 
 ## How SCALE works
 
@@ -127,12 +139,16 @@ domain: thermal, electro-, photo- and plasma catalysis, and their combinations.
 ## Install
 
 ```bash
-pip install git+https://github.com/trace-ai-org/scale
+pip install scale-catal                                            # the latest release
+pip install "git+https://github.com/trace-ai-org/scale"            # the current code
 ```
 
 Then `scale call status` to start, or `claude mcp add scale -- scale mcp` to give an AI agent the tools
-([docs/integrate.md](docs/integrate.md), [AGENTS.md](AGENTS.md)). The explorer page is built by `scale site build`
-and published by GitHub Pages ([`site/`](site/)).
+([docs/integrate.md](docs/integrate.md), [AGENTS.md](AGENTS.md)). With [uv](https://docs.astral.sh/uv/), `uvx scale-catal
+call status` runs the release with nothing installed.
+
+A release reads graphs up to the schema version it was built with, and catal-commons follows the current schema. If the
+release says that a graph pins a newer version, install the current code.
 
 ## What's inside
 
@@ -148,13 +164,13 @@ and published by GitHub Pages ([`site/`](site/)).
   - [synthetic examples](domain/examples/scale-catal/) with invented values, one per driving force and
     combination.
 - **Graphs** ([`graphs/`](graphs/README.md)): the graphs SCALE curates and shares, each source quoted only as far as
-  its rights allow: catal-commons, an evolving graph grown one source at a time, and the methanol-synthesis
-  graph, the repository's one real example (105 sources before 1966, the public-domain ones quoted in full and no
+  its rights allow: catal-commons, the shared graph that contributions grow one source at a time, and the
+  methanol-synthesis graph, a finished example (105 sources before 1966, the public-domain ones quoted in full and no
   quoted text of a source in copyright; its questions and use cases as query plans, which the tests run).
 - **Tools** ([`tools/`](tools/README.md)): the `scale` Python package and command, the agent skills and their
   tests.
-- **The site** ([`site/`](site/)): the graph explorer (the repository's graphs, searched and queried in the browser
-  with the `scale` package) and, with the web service ([`service/`](service/README.md)), one publication into a graph.
+- **The site** ([`site/`](site/)): the graph explorer, built by `scale site build` and published by GitHub Pages. An
+  optional web service ([`service/`](service/README.md), not yet public) would curate papers for readers with no API key.
 - **Governance** ([`governance/`](governance/GOVERNANCE.md)): who reviews, how changes are approved, versions and
   releases.
 - **Releases** ([`releases/`](releases/README.md)): fixed, digested releases built by a person; the first
@@ -241,7 +257,7 @@ This sets up the environment and runs every check CI runs. Add `--fast` to skip 
 ## Documentation
 
 [Commands](docs/commands.md) · [Using SCALE with agents](docs/integrate.md) · [Architecture](docs/architecture.md) ·
-[Curation](docs/curation.md) · [Tabular data](docs/data.md) · [Querying](docs/querying.md) · [Schema evolution](docs/evolution.md) · [Mappings to ontologies](docs/mappings.md) ·
+[Curation](docs/curation.md) · [Your data and the explorer](docs/data.md) · [Private data](docs/private-data.md) · [Querying](docs/querying.md) · [Schema evolution](docs/evolution.md) · [Mappings to ontologies](docs/mappings.md) ·
 [The catalysis domain](domain/README.md) · [The science kernel](core/graph/README.md) · [Tools](tools/README.md) ·
 [Governance](governance/README.md) · [Changelog](CHANGELOG.md)
 
