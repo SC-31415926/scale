@@ -296,10 +296,15 @@ function boardWeights() {                         // "⅓ × nodes / most nodes 
   const w = boardData.weights || {};
   return BOARD_KEYS.map((k) => `${frac(Number(w[k] || 0))} × ${k} / most ${k}`).join(" + ");
 }
+// a contributed source: its title, and its DOI or patent number as a link to it
+function boardSource(c) {
+  const link = /^https?:\/\//.test(c.url || "") ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.ref || c.url)}</a>` : "";
+  return `<span title="${esc(c.source)}">${esc(c.title || c.source)}</span>${link}`;
+}
 // one contributor: a row of the table (rank, user, nodes, rels, props, score), which opens their sources below it
 function boardRow(r) {
   const mine = login && r.github.toLowerCase() === login.toLowerCase();
-  const sources = (r.contributions || []).map((c) => `<tr><td>${esc(c.source)}</td><td>${esc(c.added)}</td>
+  const sources = (r.contributions || []).map((c) => `<tr><td>${boardSource(c)}</td><td>${esc(c.added)}</td>
     <td>${num(c.nodes)}</td><td>${num(c.rels)}</td><td>${num(c.props)}</td><td>${score2(c.score)}</td></tr>`).join("");
   return `<tr class="gx-board-row${mine ? " is-me" : ""}" tabindex="0" aria-expanded="false" title="Show their sources">
       <td class="gx-board-rank">${esc(r.rank)}</td>
@@ -311,7 +316,7 @@ function boardRow(r) {
 function drawBoard() {
   const rows = boardData[boardTab] || [];
   if (!rows.length) {
-    $("board").innerHTML = `<p class="gx-muted">${boardTab === "recent" ? "Nothing merged in the last 90 days yet." : "No contributions are merged yet: the first source you contribute puts you at the top."}</p>`;
+    $("board").innerHTML = `<p class="gx-muted">${boardTab === "recent" ? "Nothing that counts here was merged in the last 90 days." : "No source that counts here is merged yet: the first one you contribute that is not open access puts you at the top."}</p>`;
     return;
   }
   const top = rows.slice(0, BOARD_TOP);

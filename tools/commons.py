@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import copy
 import datetime as _dt
+import html
 import json
 import re
 from pathlib import Path
@@ -332,6 +333,9 @@ SCORING = {
     "score": "⅓ × nodes / most nodes + ⅓ × rels / most rels + ⅓ × props / most props, between 0 and 1: each count "
              "is a contributor's total over their merged contributions, divided by the largest total of that count on "
              "the board (all time, or the last 90 days); ties are ranked by GitHub login",
+    "counted": "sources that are not free to read: one that is open access (any Creative Commons licence) or in the "
+               "public domain (a patent, an old text) joins the commons but is not counted or listed here "
+               "(rights.yaml says which is which)",
     "nodes": "the records a contribution adds under its own source (its part of the commons, sources/<slug>.json)",
     "rels": "the links between records that part adds",
     "props": "the properties its records and links carry, as the explorer counts them",
@@ -351,6 +355,23 @@ def contributions(folder: str | Path) -> list[dict]:
     return list((load_yaml(p) or {}).get("contributions") or []) if p.exists() else []
 
 
+def _names(folder: Path, slug: str) -> dict:
+    """What a contributed source is called and where it is, from its Source record: ``{title, ref, url}``, the title as
+    the paper prints it (the slug when the part is missing or untitled), ``ref`` its DOI or patent number and ``url`` the
+    page it opens; without a DOI or a web address, only the title."""
+    part = folder / graphparts.part_path(folder, f"sources/{slug}.json")
+    nodes = (json.loads(part.read_text(encoding="utf-8")).get("nodes") or []) if part.is_file() else []
+    src = next((n for n in nodes if n.get("label") == "Source" and str(n.get("id")).rsplit("/", 1)[-1] == slug), {})
+    p = src.get("props") or {}
+    out = {"title": html.unescape(str(p.get("title") or slug))}
+    if doi := rights.doi_of(src):
+        return {**out, "ref": doi, "url": f"https://doi.org/{doi}"}
+    url = str(p.get("url") or "")
+    if url.startswith(("https://", "http://")):
+        out.update(ref=str((p.get("identifiers") or {}).get("patent") or url.split("/")[2]), url=url)
+    return out
+
+
 def _counts(folder: Path, c: dict) -> tuple[int, int, int]:
     """A contribution's nodes, rels and props: as the ledger records them; a row written before the ledger kept
     ``props`` has them counted from its part (``sources/<slug>.json`` in the folder's layout), which no later
@@ -365,21 +386,33 @@ def _counts(folder: Path, c: dict) -> tuple[int, int, int]:
     return nodes, rels, props_count(doc.get("nodes") or [], doc.get("links") or [])
 
 
+def _open_sources(folder: Path) -> set[str]:
+    """The slugs of the folder's sources that are open access or in the public domain, by its ``rights.yaml``."""
+    p = folder / rights.RIGHTS_FILE
+    entries = rights.load_rights(p) if p.is_file() else {}
+    return {sid.rsplit("/", 1)[-1] for sid, e in entries.items() if rights.openly_available(e)}
+
+
 def leaderboard(folder: str | Path, since: str | None = None) -> list[dict]:
     """The contributors scored by ``WEIGHTS`` (0 to 1, each count scaled by the board's largest total of it) and
     ranked by score, then by login:
-    ``[{rank, github, score, nodes, rels, props, first, last, contributions: [{source, added, nodes, rels, props,
-    score}]}]``. ``since`` (a day) keeps only the contributions merged from that day on (the recent board)."""
+    ``[{rank, github, score, nodes, rels, props, first, last, contributions: [{source, title, ref, url, added,
+    nodes, rels, props, score}]}]`` (``ref`` and ``url`` when the source has a DOI or a web address). A source that is open access or
+    in the public domain is not counted, and a contributor of only such sources is not on the board
+    (``rights.openly_available``). ``since`` (a day) keeps only the contributions merged from that day on (the recent board)."""
     folder = Path(folder)
     by: dict[str, dict] = {}
+    free = _open_sources(folder)
     for c in contributions(folder):
+        if str(c["source"]) in free:
+            continue
         if since and str(c["added"]) < since:
             continue
         g = by.setdefault(str(c["github"]).lower(), {"github": str(c["github"]), "score": 0, "nodes": 0, "rels": 0,
                                                     "props": 0, "first": str(c["added"]), "last": str(c["added"]),
                                                     "contributions": []})
         n, r, p = _counts(folder, c)
-        g["contributions"].append({"source": str(c["source"]), "added": str(c["added"]), "nodes": n, "rels": r,
+        g["contributions"].append({"source": str(c["source"]), **_names(folder, str(c["source"])), "added": str(c["added"]), "nodes": n, "rels": r,
                                    "props": p})
         g["nodes"] += n
         g["rels"] += r

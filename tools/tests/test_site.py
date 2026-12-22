@@ -619,6 +619,16 @@ def test_the_site_publishes_the_leaderboard_with_how_it_scores(built):
     assert set(board) == {"commons", "contributors", "recent", "scoring", "weights"} and res["contributors"] == len(board["contributors"])
     assert all(set(r) == {"rank", "github", "score", "nodes", "rels", "props", "first", "last", "contributions"}
                for r in board["contributors"])                   # no level, no count of sources
+    # each contribution is named by its paper's title, with its DOI (or patent) as a link, never by its file's slug
+    rows = [c for r in board["contributors"] for c in r["contributions"]]
+    from scale import commons, rights
+    folder = REPO / "graphs/catal-commons"
+    pillai = commons._names(folder, "pillai-et-al-2023-interpretable-design-of-ir-free-trimetalli")
+    held = {s.rsplit("/", 1)[-1]: e for s, e in rights.load_rights(folder / "rights.yaml").items()}
+    assert rows and not any(rights.openly_available(held[c["source"]]) for c in rows)   # open access is not counted
+    assert pillai["title"].startswith("Interpretable design of Ir-free trimetallic") and pillai["url"] == "https://doi.org/10.1038/s41467-023-36322-5"
+    assert all(c["title"] != c["source"] and "&hellip;" not in c["title"] for c in rows)
+    assert all(c["url"].startswith("https://") and c["ref"] for c in rows if "url" in c)
     # the card shows each contributor's nodes, rels and props and the weights of the score, and no level
     js, css = (REPO / "site/explorer.js").read_text(), (REPO / "site/explorer.css").read_text()
     card = js[js.index("let boardData = null"):js.index("$(\"board-curate\").onclick")]
