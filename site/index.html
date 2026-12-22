@@ -284,6 +284,19 @@
     <menu><button class="gx-btn" value="cancel">Close</button><button type="button" class="gx-btn gx-btn-primary" id="curate-start">Add</button></menu>
   </form>
 </dialog>
+<dialog class="gx-dialog" id="keep-dialog">
+  <form method="dialog">
+    <h2>Contribute to catal-commons</h2>
+    <p class="gx-muted">Only the graph is published. Untick this box if the paper itself should stay with you:</p>
+    <label class="gx-check"><input type="checkbox" id="keep-agree" checked> <span id="keep-text"></span></label>
+    <ul class="gx-keep-list" id="keep-list" hidden></ul>
+    <p class="gx-subtle" id="keep-missing"></p>
+    <p class="gx-subtle" id="keep-note" role="status"></p>
+    <p class="gx-subtle">Optional: your contribution is the same either way. Ask for a copy to be deleted by an issue on
+      <a href="https://github.com/trace-ai-org/scale/issues" target="_blank" rel="noopener">the repository</a>.</p>
+    <menu><button class="gx-btn" value="cancel">Cancel</button><button type="button" class="gx-btn gx-btn-primary" id="keep-go">Continue to GitHub</button></menu>
+  </form>
+</dialog>
 <dialog class="gx-dialog gx-board" id="board-dialog">
   <form method="dialog">
     <h2>Contributors to catal-commons</h2>

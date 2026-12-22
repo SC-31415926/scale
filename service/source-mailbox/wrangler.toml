@@ -1,0 +1,11 @@
+name = "scale-source-mailbox"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://trace-ai-org.github.io"
+ACCEPT = "open"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "scale-source-mailbox"

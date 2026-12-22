@@ -39,6 +39,9 @@ questions from.
 - **Curating again.** `python -m scaleweb --recurate` curates every kept source whose latest curation is under another
   schema version than catal-commons', from its PDF (else its texts), within the day's budget (`--dry-run` lists them,
   `--only SHA256` takes one), and keeps each new graph beside it. Updating catal-commons with it is a pull request a person opens and reviews.
+- **From the page alone.** While the service is not deployed, the explorer can still leave a paper its contributor agreed
+  to have kept in a private mailbox ([`source-mailbox/`](source-mailbox/README.md)); `python -m scaleweb.mailbox` collects
+  it into the same archive.
 - **Before keeping sources in copyright,** the person who runs the service checks that the law where it runs
   allows it (text-and-data-mining exceptions differ between countries) and says so in the page's sharing note. A
   contributor's agreement does not cover the publisher's rights: a source read through a library subscription is

@@ -7,3 +7,6 @@ window.SCALE_REPO = "trace-ai-org/scale";
 // The GitHub sign-in (service/github-login): set, Contribute signs the reader in with GitHub and opens the pull request
 // itself, the graph attached; empty, it downloads the graph and opens GitHub's upload page instead.
 window.SCALE_GITHUB_LOGIN = "https://scale-github-login.github-login.workers.dev";
+// The mailbox for private copies of papers (service/source-mailbox): set, Contribute asks whether the maintainers may
+// keep the paper to curate it again; empty, nothing is asked and no paper ever leaves the page.
+window.SCALE_MAILBOX_URL = "";

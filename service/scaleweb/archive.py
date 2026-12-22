@@ -49,13 +49,16 @@ class Archive:
         return "open_licence" if rights_class in KEPT_BY_LICENCE else "consent" if consent else None
 
     def keep(self, pages: Path, *, doi: str | None, title: str | None, rights: dict, login: str, consent: bool,
-             schema_version: str | None, graph_sha256: str | None, pdf: Path | None = None) -> str | None:
+             schema_version: str | None, graph_sha256: str | None, pdf: Path | None = None, about: dict | None = None,
+             by_agreement: bool = False) -> str | None:
         # pages is ``work/texts/<slug>.txt``: the slug is kept so that curating it again gives the same source id
         """Keep a curated source (its PDF, when there was one, and its page texts) when its licence or the contributor's
-        agreement allows; returns the key (the sha256 of the texts), or None when nothing was kept."""
+        agreement allows; returns the key (the sha256 of the texts), or None when nothing was kept. ``about``: what
+        else identifies it (year, authors, venue, its record in the commons). ``by_agreement``: kept because the
+        contributor agreed whatever its licence, so that withdrawing it deletes the copy."""
         if not self.on or not pages.is_file():
             return None
-        why = self.why(rights.get("class"), consent)
+        why = self.why(None if by_agreement else rights.get("class"), consent)
         if why is None:
             return None
         text = pages.read_text(encoding="utf-8")
@@ -71,6 +74,8 @@ class Archive:
                      "slug": meta.get("slug") or pages.stem,
                      "kept_because": "open_licence" if why == "open_licence" or meta.get("kept_because") == "open_licence"
                      else "consent"})
+        if about:
+            meta["about"] = {**(meta.get("about") or {}), **{k: v for k, v in about.items() if v not in (None, "", [])}}
         if why == "consent" and not any(c["github"] == login for c in meta["consents"]):
             meta["consents"].append({"github": login, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         meta["curations"].append({"schema_version": schema_version, "graph_sha256": graph_sha256, "by": login,
