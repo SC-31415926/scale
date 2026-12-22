@@ -6,7 +6,7 @@
 // provider's API itself (the key goes nowhere else) and runs the model's query plans here, by the same skill. Curating needs the service.
 // Search, query plans and descriptions run SCALE's own code in a worker (worker.js).
 import { readBundle, readBundleDocument, streamDocument, documentFits, notAnsweredHere, outOfMemory } from "./bundle.js";
-import { closedLevels, gate as egressGate, approve as egressApprove } from "./egress.js";
+import { closedLevels, openness, todayISO, gate as egressGate, approve as egressApprove } from "./egress.js";
 import { addSource, labs, privateGraphIn, readZip } from "./addsource.js";
 import { questionsFor, verifyQuestions } from "./questions.js";
 import { privateCopies } from "./privatecopy.js";
@@ -66,7 +66,7 @@ const ready = () => "Search, queries and answers run in this browser.";
 // ------------------------------------------------------------------------------------------ the graphs rail
 // Two facts of a graph, never mixed (docs/data.md). Its ORIGIN, where it comes from, is the badge beside its title
 // in the rail: the shared commons, an example the site ships, or a graph made or opened in
-// this browser. Its VISIBILITY, who may read it, is the details' Visibility (and the Add a source picker): the
+// this browser. Its VISIBILITY, who may read it, is the details' Visibility (and the Curate a source picker): the
 // strictest access of its header and records, as the egress gate reads it (closedLevels), whatever its origin; a
 // document the page cannot read is Private, unverified, as the gate fails closed.
 const ORIGINS = {
@@ -122,8 +122,11 @@ function accessKey(e) {
 }
 const visibilityOf = (e) => VISIBILITY[accessKey(e)];
 const visibilityText = (e) => { const [label, ic, tip] = visibilityOf(e); return `<span class="gx-vis" title="${esc(tip)}">${ic}${esc(label)}</span>`; };
-// only a graph of this browser whose every record is public goes to catal-commons, a public repository
-const canContribute = (e) => originKey(e) === "local" && accessKey(e) === "public";
+// every graph of this browser has Contribute, except a bundle's window or display graph, which is not the bundle's
+// scale-catal document; only one whose every record is public goes to catal-commons, a public repository, so a private
+// one is contributed as a public copy its reader makes (contribute)
+const canOffer = (e) => originKey(e) === "local" && !e.windowed && !e.noDocument;
+const canContribute = (e) => canOffer(e) && accessKey(e) === "public";
 const CARET = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6 L15 12 L9 18"/></svg>`;
 
 // ------------------------------------------------------------------------------------------ curating a source
@@ -380,9 +383,9 @@ function syncCurate() {
     || !mode || (mode === "service" && !token);
 }
 $("curate-attest").addEventListener("change", syncCurate);
-const pdfName = () => { const f = $("curate-pdf").files[0]; $("curate-pdf-name").textContent = f ? f.name : "Drop a PDF here, or choose one (several files, or a data or graph file, go to Add a source)"; $("curate-drop").classList.toggle("has-file", !!f); $("curate-attest-row").hidden = !f; syncCurate(); };
-const onePaper = (fs) => fs.length === 1 && (fs[0].type === "application/pdf" || /\.(pdf|txt|md)$/i.test(fs[0].name));
-function curateOrAdd(fs) {                       // a single paper stays here; anything else is a batch for Add a source
+const pdfName = () => { const f = $("curate-pdf").files[0]; $("curate-pdf-name").textContent = f ? f.name : "Drop a PDF here, or choose one (several files, or a table, go to the batch)"; $("curate-drop").classList.toggle("has-file", !!f); $("curate-attest-row").hidden = !f; syncCurate(); };
+const onePaper = (fs) => fs.length === 1 && (fs[0].type === "application/pdf" || /\.(pdf|txt)$/i.test(fs[0].name));
+function curateOrAdd(fs) {                       // a single paper stays here; anything else is a batch for Curate a source
   if (!fs.length || onePaper(fs)) return false;
   if (curating) { status("A curation is under way here: add the other files when it ends."); return true; }
   $("curate-dialog").close();
@@ -450,7 +453,7 @@ async function plainText(file) {                          // a text file: its fo
 async function fileSha256(file) {
   try { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join(""); } catch { return ""; }
 }
-let paper = null;                                          // the publication curated in this page, for Add a source
+let paper = null;                                          // the publication curated in this page, for Curate a source
 // What the source is, before it is curated: its DOI as printed on its first pages (the article's own, in its header or
 // footer, most often after doi.org/ or "DOI"), confirmed by Crossref when the title Crossref gives is printed there too.
 // Only the DOI is sent, to Crossref; the paper's text never leaves the page. Without a confirmed DOI, the model is asked
@@ -690,7 +693,7 @@ function graphTitle(given, doc, filename) {
 // One publication curated with the reader's key in this browser (pdf.js or the text, scale source start in Pyodide,
 // the model by the curate-corpus skill), its progress drawn in `job`: the Curate dialog's and each paper of an Add a
 // source batch. `bound`: the stewardship of the private graph it goes into (its egress then gated; one approval per
-// provider and access level holds for the page). Sets `paper` (for Add a source) and returns what was curated.
+// provider and access level holds for the page). Sets `paper` (for Curate a source) and returns what was curated.
 async function curateCore(f, job, bound = null) {
   let st = null;
   try {
@@ -859,10 +862,12 @@ let contribBusy = false;
 // Contributed: a pull request to catal-commons exists (opened by the page or the service). The by-hand route says
 // nothing about it, since only GitHub knows whether the reader uploaded the file.
 const sentToCommons = () => !!(own?.contributed && own.prUrl && !/\/upload\//.test(own.prUrl));
-function contribButton(lab = false) {            // on a public local graph's title line, before its badge
+function contribButton(lab = false, isPublic = true) {   // on a local graph's open card, under its facts
+  if (!isPublic && (lab || own)) return `<button type="button" class="gx-graph-contrib" id="contrib-go"${contribBusy ? ' aria-disabled="true"' : ""}
+    title="Contribute this private graph to catal-commons: you choose which sources may be public, a public copy is made of them, and a pull request opens under your GitHub login, for a person to review; this graph stays private">${contribBusy ? "Contributing…" : "Contribute"}</button>`;
   if (lab) return `<button type="button" class="gx-graph-contrib" id="contrib-go"${contribBusy ? ' aria-disabled="true"' : ""}
     title="Sign in with GitHub, and a pull request to catal-commons opens with this graph attached, one file per source (its quotes withheld unless Crossref records the source in the public domain or under CC BY), under your login (your credit), for a person to review">${contribBusy ? "Contributing…" : "Contribute"}</button>`;
-  if (!own || (own.entry.from !== "own-key" && !own.receipt && !own.contributed)) return "";
+  if (!own) return "";
   if (sentToCommons()) return "";                // its label says catal-commons now, linking the pull request
   if (!SERVICE) return `<button type="button" class="gx-graph-contrib" id="contrib-go"${contribBusy ? ' aria-disabled="true"' : ""}
     title="${GH_LOGIN ? "Sign in with GitHub, and the pull request to catal-commons opens with your graph attached, under your login (your credit)" : "GitHub's upload page opens and the graph downloads: drop it there, then Propose changes (your login is your credit)"}">${contribBusy ? "Contributing…" : "Contribute"}</button>`;
@@ -983,10 +988,11 @@ function quotesLine(files) {
   return (open.length ? `${kept} quotes are kept for ${open.length} source${open.length > 1 ? "s" : ""}, and ${withheld} withheld for ${held.length}`
     : `Every quote is withheld (${withheld})`) + ` (kept as sha256 and length): ${rule}.${why}`;
 }
-async function contributeWithToken(win = null) {   // win: the sign-in window, which then shows GitHub's pull request page
-  const B = G.base || G;
-  // the graph open now (another may have been opened during the sign-in) is checked again: only a public one goes
-  if (graphLevels().length) { contribBusy = false; renderGraphs(); status("Not contributed: the graph open now holds records that are not public; only a public graph goes to catal-commons."); return; }
+// B: the graph Contribute was pressed on, carried through the sign-in whatever is opened meanwhile; win: the sign-in
+// window, which then shows GitHub's pull request page
+async function contributeWithToken(B, win = null) {
+  // checked again: only a public graph goes
+  if (closedLevels(B.doc).length) { contribBusy = false; renderGraphs(); status("Not contributed: it holds records that are not public; only a public graph goes to catal-commons."); return; }
   contribBusy = true; renderGraphs();
   const step = (t) => status(`Contributing to catal-commons: ${t}…`);
   try {
@@ -1036,7 +1042,7 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
         + (f.licence ? `${f.kept} quotes kept (Crossref records ${f.licence})` : `${f.withheld} quotes withheld (${f.why})`)),
       ...(files.length > LISTED ? [`- and ${files.length - LISTED} more, one file each (the commit lists them)`] : []),
       ...(leftOut ? ["", `Left out, belonging to no source: ${leftOut} (the project and lab records, and a data file added on its own).`] : []),
-      "", (lab ? "Made in the SCALE graph explorer with Add a source (the code of `scale add-source`). " : "Curated in the SCALE graph explorer by the curate-corpus skill, `scale source check` run in the browser against the source's text. ")
+      "", (lab ? "Made in the SCALE graph explorer with Curate a source (the code of `scale add-source`). " : B.entry.from !== "own-key" ? "Opened from a file in the SCALE graph explorer, which did not curate it. " : "Curated in the SCALE graph explorer by the curate-corpus skill, `scale source check` run in the browser against the source's text. ")
         + quotesLine(files),
       "", "The commons intake folds it into catal-commons and opens the fold pull request crediting the contributor, for a person to review."].join("\n");
     const compare = `https://github.com/${REPO}/compare/main...${encodeURIComponent(me.login)}:${encodeURIComponent(branch)}?expand=1`
@@ -1048,7 +1054,7 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
     status(next);
     copies?.send(signed).then((said) => { if (said) status(next + said); });
     contribBusy = false; renderGraphs();
-    watchForPullRequest(`${me.login}:${branch}`, compare, lab);
+    watchForPullRequest(`${me.login}:${branch}`, compare, lab, B.entry);
   } catch (e) {
     if (win && !win.closed) win.close();
     ghToken = ""; contribBusy = false; renderGraphs();
@@ -1057,8 +1063,7 @@ async function contributeWithToken(win = null) {   // win: the sign-in window, w
 }
 // The pull request the reader creates on GitHub's page, looked for every few seconds for half an hour (GitHub's public
 // API, no token): once it exists, the graph's label reads catal-commons and links it.
-async function watchForPullRequest(head, compare, lab = null) {
-  const entry = lab ? lab.entry : own?.entry;
+async function watchForPullRequest(head, compare, lab, entry) {
   const live = () => (lab ? labs.has(lab.id) && !lab.prUrl : own?.entry === entry && !sentToCommons());
   for (let i = 0; i < 360 && live(); i++) {
     await new Promise((r) => setTimeout(r, 5000));
@@ -1073,33 +1078,62 @@ async function watchForPullRequest(head, compare, lab = null) {
     } catch { /* offline a moment: look again */ }
   }
 }
-async function contributeSignedIn() {
+async function contributeSignedIn(B) {
   const signIn = githubSignIn();                 // the window opens now, in the click
   contribBusy = true; renderGraphs(); status("Contributing to catal-commons: signing in with GitHub…");
   let win;
   try { ({ token: ghToken, win } = await signIn); } catch (e) { contribBusy = false; renderGraphs(); status(`Contributing stopped: ${e.message}.`); return; }
-  await contributeWithToken(win);
+  await contributeWithToken(B, win);
 }
 // With a mailbox (site/config.js), Contribute first asks whether the maintainers may keep a private copy of the paper
 const MAILBOX = (window.SCALE_MAILBOX_URL || "").replace(/\/$/, "");
 const copies = MAILBOX ? privateCopies({ $, esc, url: MAILBOX, pdfText, sha256: fileSha256 }) : null;
 let nothingToAsk = "";                           // the graph with no paper to ask about: the next click goes on
-async function contributeAsking() {
-  const B = G.base || G;
-  if (!copies || nothingToAsk === B.entry.id) return contributeSignedIn();
+async function contributeAsking(B) {
+  if (!copies || nothingToAsk === B.entry.id) return contributeSignedIn(B);
   contribBusy = true; renderGraphs(); status("Contributing to catal-commons: reading the source's licence at Crossref (only its DOI is sent)…");
   let asked = false;
-  try { asked = await copies.ask(B.doc, await licenceRecords(B.doc), B.doc.graph?.schema_version || "", () => contributeSignedIn()); } catch { /* the question is optional */ }
+  try { asked = await copies.ask(B.doc, await licenceRecords(B.doc), B.doc.graph?.schema_version || "", () => contributeSignedIn(B)); } catch { /* the question is optional */ }
   contribBusy = false; renderGraphs(); status(ready());
   if (asked) return;
-  if (navigator.userActivation?.isActive !== false) return contributeSignedIn();
+  if (navigator.userActivation?.isActive !== false) return contributeSignedIn(B);
   nothingToAsk = B.entry.id;                       // the click is too long ago to open the sign-in window
   status("Ready: press Contribute once more to sign in with GitHub.");
 }
 let unrecognizedOk = "";                         // the graph whose unrecognizable sources the reader chose to contribute anyway
-async function contribute() {
+// A private graph opened from a file: its public copy is the same document with its header's access public. A record
+// that states its own non-public access keeps it, and an embargo in force is not lifted: then no copy is made.
+function publicVersion(doc, title) {
+  const st = doc.graph?.stewardship;
+  const head = st && typeof st === "object" && !Array.isArray(st) ? st : {};
+  if (head.access === "embargoed" && openness({ ...head, access_after_embargo: "public" }, todayISO()) !== "public") throw new Error("this graph is under an embargo, which its file states; it cannot be contributed before it ends");
+  const { embargo_until: _u, access_after_embargo: _a, ...rest } = head;
+  const pub = { ...doc, graph: { ...doc.graph, title, stewardship: { ...rest, access: "public" } } };
+  const held = [...(doc.nodes || []), ...(doc.links || [])].filter((r) => closedLevels({ graph: pub.graph, nodes: [r] }).length).length;
+  if (held) throw new Error(`${held} records state their own non-public access, which only the file's owner can change; no public copy was made`);
+  return pub;
+}
+function contributeOpened(B) {
+  const e = B.entry;
+  addUI.publicDialog({ from: e.title, contribute: true, replaces: true,
+    choices: [{ i: 0, on: false, what: "Graph", name: e.title, note: "tick it only if everything in it may be public; the copy takes its place in this list, and your file stays as it is" }],
+    make: async (_, title) => {
+      const doc = publicVersion(B.doc, title);
+      await openOwn({ id: `${e.id}-public`, title, from: e.from }, JSON.stringify(doc), null, doc);
+      return { title, records: doc.nodes.length, restricted: 0, entry: own.entry };
+    } });
+}
+// `only`: the copy just made for contributing; another graph opened meanwhile is never contributed in its place
+async function contribute(only = null) {
   const B = G.base || G;
   if (contribBusy) return;
+  if (only && B.entry !== only) { status(`Not contributed: another graph was opened. Open ${only.title} and press Contribute on its card.`); return; }
+  if (!B.doc.nodes.some((n) => n.label === "Source")) {   // the intake takes one source a file
+    status("Not contributed: catal-commons takes published sources, and this graph holds none, only data tables. Curate their paper into it first.");
+    return;
+  }
+  const closed = graphLevels();                   // catal-commons is public: a graph with closed records never goes there
+  if (closed.length) return labOf(B.entry) ? addUI.makePublic(B.entry.id, { contribute: true }) : contributeOpened(B);
   const unknown = unrecognizable(B.doc);           // a second click goes on, so that a sign-in window still opens in a click
   if (unknown.length && unrecognizedOk !== B.entry.id) {
     unrecognizedOk = B.entry.id;
@@ -1107,13 +1141,11 @@ async function contribute() {
       + `${unknown.length === 1 ? "it" : "them"} from a new source if contributed again (curate it again to have its DOI read, or ask the reviewer to add it). Press Contribute again to contribute anyway.`);
     return;
   }
-  const closed = graphLevels();                   // catal-commons is public: a graph with closed records never goes there
-  if (closed.length) { status(`Not contributed: this graph holds records whose access is ${closed.join(", ")}; only a public graph goes to catal-commons, a public repository.`); return; }
   if (labOf(B.entry)) {                           // a private graph: always signed in with GitHub, one file per source
     if (!GH_LOGIN) { status("Not contributed: this page has no GitHub sign-in configured (site/config.js)."); return; }
-    return contributeAsking();
+    return contributeAsking(B);
   }
-  if (!SERVICE) return GH_LOGIN ? contributeAsking() : contributeOnGitHub();
+  if (!SERVICE || !madeHere(B.entry) && !B.receipt) return GH_LOGIN ? contributeAsking(B) : contributeOnGitHub();
   if (!token) { store.set(CONTRIB_PENDING, B.entry.id); signIn("contribute"); return; }
   contribBusy = true; renderGraphs();
   status("Contributing to catal-commons…");
@@ -1157,11 +1189,11 @@ async function start() {
 async function openGraphFile(f) {
     const base = f.name.replace(/\.(json|zip)$/i, "");
     try {
-      if (/\.zip$/i.test(f.name) && privateGraphIn(await readZip(new Uint8Array(await f.arrayBuffer())))) {
-        // a private graph's download (its card's Download): no bundle, so Add a source reopens it as the private graph
-        // it was, its Contribute included, rather than this button failing on its missing bundle.json
-        addUI.take([f]);
-        status(`${f.name} is a private graph's download, not a bundle: press Add them in Add a source to reopen it (next time, drop it there).`);
+      const pg = /\.zip$/i.test(f.name) ? privateGraphIn(await readZip(new Uint8Array(await f.arrayBuffer()))) : null;
+      if (pg) {                                     // a private graph's download (its card's Download): the graph it was
+        status(`Opening ${f.name}…`);
+        const l = await addUI.reopen(pg);
+        status(`${l.entry.title} is open again from its download, as the graph it was: Curate a source can add to it.`);
         return;
       }
       if (/\.zip$/i.test(f.name)) {                 // a knowledge-graph bundle (scale graph export --to kg-bundle)
@@ -1190,7 +1222,7 @@ const DOWNLOAD_ICON = `<svg viewBox="0 0 24 24" width="13" height="13" fill="non
 const labEntries = () => [...labs.values()].map((l) => l.entry);
 const allEntries = () => [...labEntries(), ...(own ? [own.entry] : []), ...manifest];
 function labOf(e) { return e && e.from === "lab" ? labs.get(e.id) : null; }
-// Renaming the reader's own graph (the pencil on its card, when it is open). A private graph made here (Add a source) is
+// Renaming the reader's own graph (the pencil on its card, when it is open). A private graph made here (Curate a source) is
 // renamed in its own file, the graph's title and its manifest (pagelab.rename), so its download and its contribution
 // carry the name; a graph curated or opened here is renamed in this list (kept with it in this tab), its file left as
 // it is, since the service's receipt signs a curated graph unchanged. The repository's graphs keep their names.
@@ -1230,7 +1262,7 @@ async function renameGraph(e, title) {
   try {
     if (L) {
       await addUI.rename(L.id, title);                 // the graph's file; its card re-renders from it
-      // open again, as Add a source does after a change: its checksum, its bytes and SCALE's copy are the file's, and
+      // open again, as Curate a source does after a change: its checksum, its bytes and SCALE's copy are the file's, and
       // Contribute names it by it
       if (G && (G.base || G).entry === e) await openGraph(L.entry, L.text, L.doc);
     } else {
@@ -1267,13 +1299,13 @@ function wireRename(typing) {                         // typing: the caret of th
   if (renameFocus) { renameFocus = false; input.focus(); input.select(); }
   else if (typing) { input.focus(); input.setSelectionRange(...typing); }
 }
-// A batch of Add a source that stopped before it ended, said above the list with what to add again.
+// A batch of Curate a source that stopped before it ended, said above the list with what to add again.
 function renderInterrupted() {
   const cut = [...labs.values()].find((l) => l.interrupted);
   $("unsaved").hidden = !cut;
   if (!cut) return;
   $("unsaved").innerHTML = `<b>A batch into ${esc(trunc(cut.entry.title, 40))} stopped before it ended.</b> What it added is kept;
-      not added: ${esc(cut.interrupted.join(", "))}. Add them again with Add a source.
+      not added: ${esc(cut.interrupted.join(", "))}. Curate them again with Curate a source.
       <button type="button" class="gx-btn gx-btn-tiny" data-download="${esc(cut.id)}">Download ${esc(trunc(cut.entry.title, 28))}</button>
       <button type="button" class="gx-btn gx-btn-tiny" id="interrupted-ok">Got it</button>`;
   $("unsaved").querySelectorAll("[data-download]").forEach((b) => (b.onclick = () => addUI.download(b.dataset.download)));
@@ -1293,18 +1325,18 @@ function renderGraphs() {
     if (renaming === e.id && canRename(e)) return renameRow(e, c, open);
     const mineRow = own && e === own.entry, sent = mineRow && sentToCommons(), L = labOf(e);
     const edit = active ? (canDelete(e) ? deleteButton(e) : "") + (canRename(e) ? editButton(e) : "") : "";
-    // a private graph: its download; a public local graph: its
-    // Contribute, or the catal-commons link once sent
-    const labContrib = L && active && canContribute(e) && GH_LOGIN ? (L.prUrl
-      ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(L.prUrl)}" target="_blank" rel="noopener" title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>`
-      : contribButton(true)) : "";
-    const action = L ? `${labContrib}${edit}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download to keep: one zip (the graph, its mappings, its sources and a manifest) that Add a source reopens as this private graph; for the graph alone as JSON, use the canvas's Download menu" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${originBadge(e)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
-        title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>${edit}` : (canContribute(e) ? contribButton() : "") + edit + originBadge(e)) : "";
+    // on the title line: a private graph's download, a contributed graph's catal-commons link. Contribute, on every
+    // local graph not contributed yet, is a line of its own under the open card, so that the title keeps its room
+    const sentLab = L && active && L.prUrl
+      ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(L.prUrl)}" target="_blank" rel="noopener" title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>` : "";
+    const offer = !active || !canOffer(e) ? "" : L ? (L.prUrl || !GH_LOGIN ? "" : contribButton(true, canContribute(e))) : sent ? "" : contribButton(false, canContribute(e));
+    const action = L ? `${sentLab}${edit}<button type="button" class="gx-icon-btn gx-lab-dl" data-download="${esc(L.id)}" title="Download to keep: one zip (the graph, its mappings, its sources and a manifest) that Open a graph or bundle reopens as this private graph; for the graph alone as JSON, use the canvas's Download menu" aria-label="Download ${esc(e.title)}">${DOWNLOAD_ICON}</button>${originBadge(e)}` : mineRow ? (sent ? `<a class="gx-graph-scope gx-graph-sent" href="${esc(own.prUrl)}" target="_blank" rel="noopener"
+        title="Contributed to catal-commons: its pull request, for a person to review">Catal-Commons</a>${edit}` : edit + originBadge(e)) : "";
     return `<div role="listitem" class="gx-graph-row${action ? " has-action" : ""}" style="--dot:${c}"><button class="gx-graph-item${active ? " is-active" : ""}" type="button" data-id="${esc(e.id)}" title="${esc(shown)}"
         aria-expanded="${open}"><span class="gx-graph-caret">${CARET}</span><span class="gx-graph-dot"></span>
         <span class="gx-graph-title">${esc(shown)}</span>${action ? "" : originBadge(e)}</button>`
       + (action ? `<span class="gx-graph-actions">${action}</span>` : "")
-      + `${open ? details() : ""}</div>`;
+      + `${open ? details() : ""}${offer ? `<div class="gx-graph-offer">${offer}</div>` : ""}</div>`;
   }).join("") || `<p class="gx-muted">No graphs are listed: open a file.</p>`;
   // the title gives way to the actions laid over its row's right end, by their measured width
   $("graphs").querySelectorAll(".gx-graph-row.has-action").forEach((r) => {
@@ -1345,10 +1377,10 @@ function details() {
     ["Type", `<a href="#" id="graph-show" title="Show the graph on the canvas">Knowledge graph</a>${G.base ? "" : ` <span class="gx-subtle">(shown)</span>`}${synthetic(e) ? ` <span class="gx-warn" title="made up to show the format, not evidence about the world">synthetic example</span>` : ""}`],
     ["Size", `${B.doc.nodes.length.toLocaleString()} nodes · ${B.doc.links.length.toLocaleString()} rels · ${B.props.toLocaleString()} props`],
     g.version ? ["Release", esc(g.version)] : null,
-    // a private graph made here: only a public graph can be contributed, so Make public… makes a public copy of the
-    // sources the reader chooses (Add a source's makePublic); this one stays as it is
+    // a private graph made here: Make public… makes a public copy of the
+    // sources the reader chooses (Curate a source's makePublic); this one stays as it is
     ["Visibility", visibilityText(e) + (L && accessKey(e) !== "public" ? ` · <a href="#" data-make-public="${esc(L.id)}"
-      title="Only a public graph can be contributed to catal-commons. Make a public copy of this graph with the sources you choose; this one stays private">Make public…</a>` : "")],
+      title="Make a public copy of this graph with the sources you choose; this one stays private">Make public…</a>` : "")],
     g.created || g.date ? ["Created", esc(g.created || g.date)] : null,
     e.windowed ? null : ["Checksum", B.sha ? `<span class="gx-sha" title="sha256 ${esc(B.sha)}">${esc(B.sha.slice(0, 12))}…</span>` : "…"],
     ...windowRows(e),
@@ -2402,7 +2434,7 @@ function graphLevels() {                          // the open graph's access lev
   if (!B.closedLevels) B.closedLevels = closedLevels(B.doc);
   return B.closedLevels;
 }
-// The levels a question with the reader's own key is gated on: none for a graph made in this browser (Add a source,
+// The levels a question with the reader's own key is gated on: none for a graph made in this browser (Curate a source,
 // Curate with a key), whose maker chooses to send it by asking with their own key; any other graph's own (a file, a bundle).
 const madeHere = (e) => !!(labOf(e) || (e && e.from === "own-key"));
 const ownKeyLevels = () => (madeHere(G.entry) ? [] : graphLevels());
@@ -3875,9 +3907,9 @@ $("inspector-collapse").onclick = () => panel("inspector", false);
 $("inspector-show").onclick = () => panel("inspector", true);
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", (e) => { document.documentElement.dataset.theme = e.matches ? "dark" : "light"; });
 
-// ------------------------------------------------------------------------------------------ Add a source
+// ------------------------------------------------------------------------------------------ Curate a source
 // One dialog for any source (addsource.js): a table read by the built-in mappings and confirmed, a publication curated
-// in this browser, a graph opened or merged; the private graphs it makes, with their working copy and their download.
+// in this browser; the private graphs it makes, with their working copy and their download.
 // Optional model help for a table's columns not read: the reader's own key, one call, only those headers and three
 // sample values each, and only after the egress gate's approval for the graph's access levels.
 async function modelHelp(columns, roles, doc) {
@@ -3909,9 +3941,9 @@ const addUI = addSource({ $, esc, rpc, status, download,
     return curateCore(file, el, bound);
   },
   paperTitle: (f, lookup) => paperTitle(f, lookup),
-  readBundleDocument: (f) => readBundleDocument(f),
   openGraphFile: (f) => openGraphFile(f),
   modelHelp: (cols, roles, doc) => modelHelp(cols, roles, doc),
+  contribute: (entry) => contribute(entry),
   key: () => (ownKey ? `${providerName()} (${modelLabel()})` : ""),
   visibilityLabel: (e) => visibilityOf(e)[0],
   openKeyMenu: () => openOwnKeyMenu(),

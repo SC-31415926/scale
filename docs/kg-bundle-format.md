@@ -173,12 +173,11 @@ Every quote must be within its source's cap, or nothing is written (`scale evide
 both files in `scale_document`, with the document's schema version, counts and sha256, and SHA256SUMS seals them.
 A platform that reads the format ignores the folder; an export without the flag leaves no earlier `scale/` behind.
 
-**Into the graph explorer, and on to catal-commons.** *Add a source* reads a dropped bundle's `scale/graph.json` (its
-sha256 checked) and merges it, with its rights, into a private graph (`pagelab.bundle`, the code of `scale add-source
---merge`); a document of an older schema version is moved up to the private graph's first, one of a newer version is
-refused. A bundle without the document is not merged (its graph is a display form); *Open a graph or bundle* shows
-it. Made with access Public, the private graph can be contributed: *Contribute* commits one file per source under
-`graphs/catal-commons/incoming/` in one commit of the reader's fork and opens the pull request, and the commons intake
+**Into the graph explorer, and on to catal-commons.** *Open a graph or bundle* opens a bundle by its `scale/graph.json`
+(its sha256 checked); one without the document shows its display graph only. *Contribute* on its card commits one file
+per source under `graphs/catal-commons/incoming/` in one commit of the reader's fork and opens the pull request (a
+bundle that is not public as a public copy its reader makes; a bundle drawn a part at a time is contributed on the
+command line, `scale graph contribute`), and the commons intake
 folds all of them into one fold pull request (`graphs/catal-commons/incoming/README.md`). A source keeps its quotes
 only when the Crossref record of its DOI gives the published text a public-domain or CC BY licence, which the page and
 then the intake read; every other source is taken as in copyright, so none of its quotes reaches the commons, and a

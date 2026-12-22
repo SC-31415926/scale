@@ -53,11 +53,11 @@ with its source, its reported unit, a short verbatim quote and its uncertainty, 
    the query plans behind it, and a **Limits** line says what the graph could not answer. The model's own
    extrapolations, if any, are in a separate, labelled paragraph.
 
-6. **Add sources.** **Add a source** in the toolbar takes up to 5 files at once (a .zip counts as one), of any mix: papers (PDF, text)
-   and graph files, all into one private graph in your browser, with nothing uploaded (a data table is added on the
-   command line, `scale add-source`): a paper is curated with your key (the page reads the PDF, the model fills its graph with
+6. **Curate sources.** **Curate a source** in the toolbar takes up to 5 files at once (`.pdf`, `.csv`, `.xlsx`, `.txt`), papers and
+   data tables together, all into one graph in your browser, with nothing uploaded; a graph or a bundle you have opens
+   with **Open a graph or bundle**. You confirm how a table is read; a paper is curated with your key (the page reads the PDF, the model fills its graph with
    SCALE's curation tools run in the page). **Download** the private graph (one zip, with a manifest from which
-   `scale add-source` rebuilds it): the browser keeps only a working copy ([docs/data.md](docs/data.md#in-the-graph-explorer-with-nothing-to-install-add-a-source)).
+   `scale add-source` rebuilds it): the browser keeps only a working copy ([docs/data.md](docs/data.md#in-the-graph-explorer-with-nothing-to-install-curate-a-source)).
 
 With the SCALE web service ([`service/`](service/README.md), not yet public), signed-in readers can also curate a
 paper on the page with no API key of their own, and contribute a graph in one click.

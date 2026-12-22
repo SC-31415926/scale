@@ -88,8 +88,8 @@ Several sources about one topic go into one document in one run, up to 5 files o
 lab.json --into <DOC>`): graphs first, then tables, then publications, each as it would go alone. A question or a refusal
 is that source's; the others are added, and the run ends with one line per source and one for the run (exit 1 unless
 every source went in). The options apply to every source, so give a table's answers (`--bind`, `--recorded-at`,
-`--confirm`) in a run of its own. The graph explorer's **Add a source** takes the same batch of up to 5 files in a
-browser.
+`--confirm`) in a run of its own. The graph explorer's **Curate a source** takes up to 5 papers and tables (`.pdf`, `.csv`, `.xlsx`,
+`.txt`) in a browser.
 
 ## 3. A table: answer only what it asks
 

@@ -23,9 +23,9 @@
 <body>
 <div class="gx-page">
   <header class="gx-toolbar">
-    <button class="gx-curate-open" id="add-open" type="button" title="Add a source (a publication, patent, thesis or report as a PDF, or a graph file) into a private graph and explore it">
+    <button class="gx-curate-open" id="add-open" type="button" title="Curate a source: up to 5 files at once (.pdf, .csv, .xlsx, .txt) into one graph">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3 H6 a2 2 0 0 0 -2 2 V19 a2 2 0 0 0 2 2 H18 a2 2 0 0 0 2 -2 V9 Z M14 3 V9 H20 M12 12 V18 M9 15 H15"/></svg>
-      <span>Add a source</span>
+      <span>Curate a source</span>
     </button>
     <button class="gx-curate-open" id="analyze-open" type="button" aria-pressed="false" aria-controls="analyze" aria-disabled="true" title="Open a graph first: Analyze plots the numbers of the graph on screen">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4 V20 H20"/><path d="M8 16 V12 M12 16 V8 M16 16 V10"/></svg>
@@ -221,17 +221,18 @@
 
 <dialog class="gx-dialog gx-add" id="add-dialog" aria-labelledby="add-title">
   <form method="dialog">
-    <h2 id="add-title">Add a source</h2>
-    <p class="gx-muted">A publication, patent, thesis or report (PDF) or a graph file.
-      SCALE reads it into a private graph you explore here, with the same code as <code>scale add-source</code>.</p>
+    <h2 id="add-title">Curate a source</h2>
+    <p class="gx-muted">Up to 5 files at once (.pdf, .csv, .xlsx, .txt): papers, patents, theses or
+      reports, and data tables. SCALE curates them into one graph you explore here. To open a graph or a bundle you have,
+      use <b>Open a graph or bundle</b> in the Graphs panel.</p>
     <p class="gx-add-privacy" id="add-privacy">Private: everything runs in this browser and nothing is uploaded to SCALE;
-      nothing leaves it until you press Contribute (a graph whose access is public, after you sign in with GitHub). A model reads a paper's text only when you
+      nothing leaves it until you press Contribute, and then only what you choose to make public, after you sign in with GitHub. A model reads a paper's text only when you
       curate it, with your own key; the DOI printed in it is looked up at Crossref for its title and year.</p>
     <section class="gx-add-pick" id="add-pick">
       <label class="gx-drop" id="add-drop">
-        <input type="file" id="add-file" multiple accept=".pdf,.txt,.md,.json,.zip,application/pdf,text/plain,application/json,application/zip">
-        <span id="add-file-name">Drop files here (up to 5; a .zip is one), or choose them</span>
-        <small class="gx-subtle">PDF · text · graph (.json) · bundle (.zip)</small>
+        <input type="file" id="add-file" multiple accept=".pdf,.csv,.xlsx,.txt">
+        <span id="add-file-name">Drop up to 5 files here, or choose them</span>
+        <small class="gx-subtle">.pdf · .csv · .xlsx · .txt</small>
       </label>
     </section>
     <section class="gx-add-step" id="add-step" aria-label="The source" hidden></section>
@@ -240,12 +241,12 @@
 </dialog>
 <dialog class="gx-dialog gx-curate" id="curate-dialog">
   <form method="dialog">
-    <h2>Add a source</h2>
+    <h2>Curate a source</h2>
     <p class="gx-muted">A paper, patent or report, as a PDF. SCALE turns it into a graph and checks every quote
       against the source. <span id="curate-time">It takes a few minutes.</span></p>
     <label class="gx-drop" id="curate-drop">
-      <input type="file" id="curate-pdf" multiple accept="application/pdf,.pdf,text/plain,.txt,.md,.json,.zip">
-      <span id="curate-pdf-name">Drop a PDF here, or choose one (several files, or a graph file, go to Add a source)</span>
+      <input type="file" id="curate-pdf" multiple accept=".pdf,.csv,.xlsx,.txt">
+      <span id="curate-pdf-name">Drop a PDF here, or choose one (several files, or a table, go to the batch)</span>
     </label>
     <section class="gx-share" aria-label="What happens to the source">
       <ul id="curate-terms">
@@ -311,20 +312,20 @@
     <div id="board"></div>
     <details class="gx-board-how"><summary>How scoring works</summary><dl id="board-how"></dl>
       <p class="gx-subtle">The rules are one function, <code>tools/commons.py</code>; changing them is a pull request.</p></details>
-    <menu><button class="gx-btn" value="cancel">Close</button><button type="button" class="gx-btn gx-btn-primary" id="board-curate">Add a source</button></menu>
+    <menu><button class="gx-btn" value="cancel">Close</button><button type="button" class="gx-btn gx-btn-primary" id="board-curate">Curate a source</button></menu>
   </form>
 </dialog>
 <dialog class="gx-dialog gx-public" id="public-dialog" aria-labelledby="public-title">
   <form method="dialog">
     <h2 id="public-title">Make public</h2>
-    <p class="gx-muted">A graph's access is set when it is made, so this makes a <b>new public copy</b> from the sources
-      you choose, by the same steps that made <b id="public-from"></b>, which stays private as it is.</p>
+    <p class="gx-muted" id="public-how"></p>
     <p class="gx-add-privacy">Public: anyone may read the copy once you share or contribute it. Choose only what you may
       publish: a published paper's findings and values are public facts (its quotes are withheld when you contribute it);
       your own unpublished data usually are not.</p>
     <fieldset class="gx-public-steps"><legend>Sources in the public copy</legend><div id="public-steps"></div></fieldset>
     <label class="gx-public-name">Title of the copy <input type="text" id="public-name"></label>
     <p class="gx-card-warn" id="public-err" role="alert" hidden></p>
+    <p class="gx-add-privacy" id="public-ready" role="status" hidden></p>
     <menu><button class="gx-btn" value="cancel">Cancel</button><button type="button" class="gx-btn gx-btn-primary" id="public-go">Make the public copy</button></menu>
   </form>
 </dialog>

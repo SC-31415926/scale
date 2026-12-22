@@ -517,10 +517,10 @@ def test_the_explorer_gates_every_request_drawn_from_a_graph_that_is_not_public(
     assert own.index("egressGate(levels") < own.index("modelLoop(") and "gate: check" in own
     svc = js[js.index("async function ask(question)"):js.index("// The answer, the query plans")]
     assert svc.index("check()") < svc.index('call("POST", "/ask"')
-    contrib = js[js.index("async function contribute()"):js.index("async function start()")]
-    assert contrib.index("graphLevels()") < contrib.index("contributeAsking()") and "only a public graph" in contrib
+    contrib = js[js.index("async function contribute(only = null)"):js.index("async function start()")]
+    assert contrib.index("graphLevels()") < contrib.index("contributeAsking(B)") and "{ contribute: true }) : contributeOpened(B)" in contrib
     # the step that offers a private copy of the paper is reached only from there, after that check
-    assert js.count("contributeAsking()") == contrib.count("contributeAsking()") + 1       # and its definition
+    assert js.count("contributeAsking(B)") == contrib.count("contributeAsking(B)") + 1       # and its definition
     # approvals live in this page only: never stored
     assert "const egressApprovals = new Set();" in js
     assert not any("egressApprovals" in ln for ln in js.splitlines() if "store." in ln or "Storage" in ln)
@@ -693,7 +693,7 @@ def test_the_explorer_reads_embargoes_on_the_earlier_of_the_local_and_utc_dates(
     loop = js[js.index("async function modelLoop"):js.index("const OWN_OUTPUT")]
     assert loop.count("gate(provider);") == 2                    # the provider the request actually goes to
     wt = js[js.index("async function contributeWithToken"):js.index("async function watchForPullRequest")]
-    assert wt.index("graphLevels()") < wt.index('rpc({ op: "contribution"')
+    assert wt.index("closedLevels(B.doc)") < wt.index('rpc({ op: "contribution"')
     script = (f"import {{ todayISO, closedLevels }} from {json.dumps((REPO / 'site/egress.js').as_uri())};\n"
               "const d = new Date('2026-11-25T01:00:00Z');\n"
               "const st = {graph: {stewardship: {access: 'public'}}, links: [], nodes: [{props: {stewardship: "

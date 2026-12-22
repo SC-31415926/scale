@@ -13,7 +13,7 @@
 // Crossref records it in the public domain or under CC BY (registry: {doi: Crossref's answer}, which the page asked
 // for: this worker has no network), every other quote withheld. {id, op: "table", args:
 // {text, spec, path, dataset, sha256, file_sha256}} reads a linked data file the reader attached (scale.plotdata), here.
-// {id, op: "lab", fn, args} runs scale.pagelab (a private graph made in the page by Add a source, with the code of
+// {id, op: "lab", fn, args} runs scale.pagelab (a private graph made in the page by Curate a source, with the code of
 // scale add-source) on the folders under /lab, which live in this worker only; the page keeps a working copy.
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
 importScripts(PYODIDE + "pyodide.js");

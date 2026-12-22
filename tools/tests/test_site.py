@@ -456,8 +456,8 @@ def test_the_explorer_opens_a_knowledge_graph_bundle_zip(tmp_path):
     run = subprocess.run([node, "--input-type=module", "-e", script.replace(str(z), str(tmp_path / "other.zip"))],
                          capture_output=True, text=True, timeout=60)
     assert run.returncode != 0 and "no bundle.json" in run.stderr
-    # Add a source merges only the scale-catal document a bundle ships (--with-document), its digest checked; a bundle
-    # with none is not merged (its graph is a display form), and Add a source says so
+    # Open a graph or bundle reads the scale-catal document a bundle ships (--with-document), its digest checked; a
+    # bundle with none has only its display graph
     doc_script = script.replace("readBundle }", "readBundleDocument }").replace("await readBundle(file)", "await readBundleDocument(file)")
     run = subprocess.run([node, "--input-type=module", "-e", doc_script], capture_output=True, text=True, timeout=60)
     assert run.returncode == 0 and run.stdout.strip() == "null", run.stderr
@@ -475,8 +475,7 @@ def test_the_explorer_opens_a_knowledge_graph_bundle_zip(tmp_path):
             assert got["text"] == text and got["rights"] == "sources: {}\n" and got["name"] == "scale/graph.json"
         else:
             assert "sha256 differs" in run.stderr
-    add = (REPO / "site/addsource.js").read_text()
-    assert 'env.readBundleDocument(it.file)' in add and 'lab("bundle"' in add and "--with-document" in add
+    assert "(await readBundleDocument(f)).text" in (REPO / "site/explorer.js").read_text()
     assert '"bundle"' in (REPO / "site/worker.js").read_text()
 
 
@@ -584,12 +583,12 @@ def test_the_explorer_runs_scales_own_tools_and_sends_a_readers_key_only_to_thei
     # a key not scoped to a workspace is sent with the workspace the reader gives
     assert '"anthropic-workspace-id": ownWorkspace' in js
     # the graph's type in its card is a link back to the graph on the canvas, as its schema is a link to the schema
-    # "Add a source" (one dialog for any source, which hands a publication to Curate) is a toolbar button like the
+    # "Curate a source" (one dialog for any source, which hands a publication to Curate) is a toolbar button like the
     # account's; the Visualization is gone
-    assert 'id="add-open"' in page and ">Add a source<" in page and 'id="curate-open"' not in page
+    assert 'id="add-open"' in page and ">Curate a source<" in page and "Add a source" not in page and 'id="curate-open"' not in page
     assert "viz-btn" not in page and "plotly" not in page.lower() and "Plotly" not in js
     # the Curate dialog is about a source (a paper, patent or report) and says what happens in four short points
-    assert "<h2>Add a source</h2>" in page and "Curate a source" not in page and "Curate a publication" not in page and "<summary>More details</summary>" in page
+    assert "<h2>Curate a source</h2>" in page and "Curate a publication" not in page and "<summary>More details</summary>" in page
     # the one-source page says "source" too
     one = (REPO / "site/publication.html").read_text()
     assert "<title>SCALE One Source</title>" in one and "publication" not in one.replace("publication.html", "").lower()
@@ -634,7 +633,7 @@ def test_the_site_publishes_the_leaderboard_with_how_it_scores(built):
     card = js[js.index("let boardData = null"):js.index("$(\"board-curate\").onclick")]
     # one table: rank, user, nodes, rels and props in columns of their own, and the score last
     assert "<th>Nodes</th><th>Rels</th><th>Props</th><th>Score</th></tr></thead>" in card and "boardData.weights" in card
-    assert 'id="board-curate">Add a source</button>' in (REPO / "site/index.html").read_text()
+    assert 'id="board-curate">Curate a source</button>' in (REPO / "site/index.html").read_text()
     assert "level" not in card and "sources.length" not in card and ".gx-level" not in css
 
 
@@ -750,11 +749,11 @@ def test_a_readers_own_key_curates_a_pdf_in_the_browser_with_the_services_tools(
     assert "curated_in_browser: true" in js and 'e.from === "own-key"' in js
     assert 'store.set(CONTRIB_PENDING, B.entry.id); signIn("contribute")' in contrib and 'call("POST", "/contribute", contribBody(B))' in contrib
     assert "store.take(CONTRIB_PENDING) === own.entry.id) contribute()" in js
-    # a personal graph's card has the rows every graph's has; its Contribute button sits on its title line, before
-    # its label (personal, in the site's green); without the service it says it is to come
+    # a personal graph's card has the rows every graph's has; its Contribute button is a line of its own under them,
+    # so that the title keeps its room
     rows = js[js.index("function renderGraphs("):js.index("function details(")]
-    assert "contribButton()" in rows and 'class="gx-graph-actions"' in rows
-    assert '(canContribute(e) ? contribButton() : "")' in rows
+    assert 'class="gx-graph-actions"' in rows
+    assert 'sent ? "" : contribButton(false, canContribute(e));' in rows and '<div class="gx-graph-offer">${offer}</div>' in rows
     # without the service, Contribute downloads the graph with every quote withheld and opens GitHub's upload page for
     # catal-commons/incoming/, where the reader proposes it under their own login; the repository's intake folds it in
     gh = js[js.index("async function contributeOnGitHub("):js.index("async function contribute(")]
@@ -774,7 +773,7 @@ def test_a_readers_own_key_curates_a_pdf_in_the_browser_with_the_services_tools(
     assert all(x in tok for x in ("/forks", "/merge-upstream", "/git/trees", "/git/commits", "/git/refs",
                                   "graphs/catal-commons/incoming/", "/pulls"))
     assert 'const GH_API = "https://api.github.com"' in js and js.count("fetch(GH_API") == 1
-    assert "if (!SERVICE) return GH_LOGIN ? contributeAsking() : contributeOnGitHub();" in js
+    assert "if (!SERVICE || !madeHere(B.entry) && !B.receipt) return GH_LOGIN ? contributeAsking(B) : contributeOnGitHub();" in js
     assert "scale-github-token" not in js and 'id="gh-dialog"' not in page
     # the reader reviews the pull request on GitHub's page, the graph attached, and creates it; the page then marks it
     assert "/compare/main...${encodeURIComponent(me.login)}:${encodeURIComponent(branch)}?expand=1" in tok
@@ -936,17 +935,19 @@ def test_the_analyze_view_draws_scale_plot_data_honestly_and_loads_vega_pinned()
     assert out["digest"] == ["verified", "not_recorded", "mismatch"] and out["shown"] == ["5 ± 0.5 %", "≤ 1 %", "2 %"]
 
 
-def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
+def test_curate_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     page = (REPO / "site/index.html").read_text()
     js = (REPO / "site/explorer.js").read_text()
     add = (REPO / "site/addsource.js").read_text()
     worker = (REPO / "site/worker.js").read_text()
-    # one dialog: a file (drop or pick: PDF, text, graph, bundle; a data table and a DOI are the command line's), and one
-    # line on privacy
+    # one dialog: up to 5 files (.pdf, .csv, .xlsx, .txt); a graph or a bundle is opened by Open a graph or bundle, which
+    # the dialog says, and a DOI is the command line's; one line on privacy
     assert 'id="add-dialog"' in page and 'id="add-file"' in page and "add-doi" not in page + add
     dialog = page[page.index('id="add-dialog"'):page.index('id="curate-dialog"')]
-    assert ".csv" not in dialog and ".xlsx" not in dialog and "Excel" not in dialog
-    assert "a data table is added on the command line: scale add-source" in add
+    assert 'accept=".pdf,.csv,.xlsx,.txt"' in dialog and "Up to 5 files at once (.pdf, .csv, .xlsx, .txt)" in dialog
+    assert "Open a graph or bundle" in dialog and ".json" not in dialog and ".zip" not in dialog and "mergeItem" not in add
+    # what it takes goes into a new local graph unless the reader picks another (Add more sources keeps the batch's)
+    assert '<option value=""${pre ? "" : " selected"}>A new local graph</option>' in add and "moreInto = l.id" in add
     # a new graph is named by the paper's own title (its PDF's metadata when the page prints it, Crossref by DOI, else the
     # Source as curated), never by the file's name; a title the reader typed is kept
     assert "async function paperTitle(file, lookup = false)" in js and "function batchTitle()" in add and "stemOf" not in add
@@ -964,8 +965,8 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
               'id="map-sheet"', 'id="map-header"', "Not read (", 'id="map-source"', "Add to the graph", "wide: one result per column"):
         assert x in add, x
     assert 'r.status === "dry_run"' in add and "write: false" in add and "write: true" in add and "o.sheet = r.sheet" in add
-    # a new private graph's access is project unless the reader chooses; public is never the default
-    assert 'v === "institution" ? " selected"' in add and "prefs.access" not in add and "savePrefs({ project, contributor })" in add
+    # a new private graph's access is institution unless the reader chooses; public is never the default
+    assert '<option value="institution" selected>Private</option><option value="public">Public</option>' in add
     # do not lose work: a working copy in IndexedDB (every call in try/catch), beforeunload, a
     # Download prompt after every add, one zip; the page says that browser storage can be cleared
     assert "indexedDB.open" in add and add.count("} catch { return") >= 3 and '"beforeunload"' in add
@@ -976,7 +977,7 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     # a publication needs the reader's own key, names the provider its text goes to, and is curated into the private
     # graph chosen; a download reopens as a private graph; a changed reading asks again what was confirmed
     assert "env.key()" in add and "with your key, and to no" in add and "curateCore(file, el, bound)" in js
-    assert "privateGraphIn(await readZip(" in add and "function reconfirm()" in add
+    assert "function reconfirm()" in add
     # what a curated paper is: its DOI read from its first pages, confirmed by Crossref (only the DOI sent), and its
     # PDF's sha256, given to curate.start in the worker (which has no network: the page's Crossref answer is handed
     # in); the Done card says what the paper is known by, and Contribute warns once about a paper catal-commons could
@@ -987,24 +988,20 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     assert 'doi=a.get("doi") or None, text_sha256=a.get("pdf_sha256") or None' in worker_js and "lookup_optional=True" in worker_js
     assert "doi: e.data.doi || null, crossref: e.data.crossref || null, pdf_sha256: e.data.pdf_sha256 || null" in worker_js
     assert "function unrecognizable(doc)" in js and "${identityLine(doc)}" in js and "Press Contribute again to contribute anyway" in js
-    # Open a graph or bundle hands a private graph's download to Add a source, which reopens it, and says so, instead of
-    # failing on its missing bundle.json; the card's Download says what its zip is and where the graph alone is
-    assert "privateGraphIn(await readZip(new Uint8Array(await f.arrayBuffer())))" in js and "addUI.take([f]);" in js
-    assert "next time, drop it there" in js and "Download to keep: one zip" in js
-    # the access choice says that only a public graph can be contributed, and that a private one can be made public
-    # later; Make public… on a private graph's card makes a public copy (pagelab.public_copy, allowed in the worker) of
-    # the sources the reader ticks, papers ticked first, a table or a merged graph left out unless ticked
+    # Open a graph or bundle reopens a private graph's download as the graph it was; the card's Download says what its
+    # zip is and where the graph alone is
+    assert "privateGraphIn(await readZip(new Uint8Array(await f.arrayBuffer())))" in js and "await addUI.reopen(pg)" in js
+    assert "async function reopen(pg)" in add and "Download to keep: one zip" in js
+    # Make public… on a private graph's card makes a public copy (pagelab.public_copy, allowed in the worker) of
+    # the sources the reader ticks, none ticked at first
     html = (REPO / "site/index.html").read_text(encoding="utf-8")
     worker = (REPO / "site/worker.js").read_text(encoding="utf-8")
-    assert "To contribute it to catal-commons later, choose Public:" in add and "Make public…" in add
-    # a new graph's project and lab are folded under Advanced, with defaults used when left alone or emptied; Team
-    # and Consortium, which those ids define, open it
-    assert '<details class="gx-add-advanced" id="add-advanced">' in add and "Contribute leaves them out" in add
-    assert '$("add-project").value.trim() || DEFAULT_PROJECT' in add and '$("add-contributor").value.trim() || DEFAULT_LAB' in add
-    assert '["project", "consortium"].includes(acc.value)) adv.open = true' in add
+    assert "Make public…" in js
+    # the form asks a title and Private or Public, never a project or a lab (placeholders Contribute leaves out)
+    assert "add-advanced" not in add and "add-project" not in add and "project: DEFAULT_PROJECT, contributor: DEFAULT_LAB" in add
     assert 'lab("public_copy", { gid: id, new_gid: nid, steps, title })' in add and '"public_copy"' in worker
-    assert 'what: "Paper"' in add and 'i, on: true, what: "Paper"' in add and 'on: false, what: "Data file"' in add
-    assert 'id="public-dialog"' in html and 'id="public-steps"' in html and "new public copy" in html
+    assert 'i, on: false, what: "Paper"' in add and "on: true" not in add and 'on: false, what: "Data file"' in add
+    assert 'id="public-dialog"' in html and 'id="public-steps"' in html and "new public copy" in add
     assert '["Visibility", visibilityText(e) + (L && accessKey(e) !== "public"' in js
     assert 'data-make-public="${esc(L.id)}"' in js and "addUI.makePublic(b.dataset.makePublic)" in js
     assert "egressGate(levels, provider" in js and "async function modelHelp(" in js and "egressApprove(levels, provider" in js
@@ -1055,38 +1052,76 @@ def test_add_a_source_is_one_dialog_for_any_source_and_keeps_the_work(tmp_path):
     assert "scale data new graph.json" in out["readme"] and "browser can clear" in out["readme"] and "sha256 abc" in out["readme"]
 
 
-def test_a_batch_takes_up_to_ten_sources_of_any_kind_into_one_private_graph():
+def test_a_batch_takes_up_to_five_papers_and_tables_into_one_private_graph():
     page = (REPO / "site/index.html").read_text()
     js = (REPO / "site/explorer.js").read_text()
     add = (REPO / "site/addsource.js").read_text()
     # several files at once (the picker and a drop), at most MAX_BATCH, the others named as left out
     assert '<input type="file" id="add-file" multiple' in page and "export const MAX_BATCH = 5;" in add
     assert "files.slice(room)" in add and "left out" in add and 'data-remove="' in add
-    # each file's kind (paper, table, graph, bundle, a download, a DOI) and its state, one row each
-    for x in ('paper: "paper"', 'table: "table"', 'graph: "graph"', 'bundle: "bundle"', 'confirm: "needs your confirmation"',
+    # each file's kind (paper, table) and its state, one row each
+    for x in ('paper: "paper"', 'table: "table"', 'confirm: "needs your confirmation"',
               '"needs key": "needs your key"', 'skipped: "skipped"', 'failed: "failed"'):
         assert x in add, x
-    # one private graph made once; graphs merge first, then each table confirmed (or skipped), then papers in turn
-    run = add[add.index("  async function run() {"):add.index("  async function mergeItem(")]
+    # one private graph made once; each table confirmed (or skipped), then papers in turn
+    run = add[add.index("  async function run() {"):add.index("  function confirmTable(")]
     assert run.count("await target(c)") == 1
-    assert run.index("mergeItem(l, it)") < run.index("confirmTable(l, it") < run.index("curateItem(l, it")
+    assert run.index("confirmTable(l, it") < run.index("curateItem(l, it")
     assert "Skip this table" in add and 'finishTable("skipped", "skipped by you")' in add and "Paper ${n} of ${of}" in add
     # no key: papers wait for one, the rest goes in; with a key, one lawful-access statement for the papers
     assert 'settle(it, "needs key"' in add and 'id="batch-attest"' in add and "Tick the statement about the papers first" in add
     # a failure is that file's; a reload mid-batch names the files not added; the tab asks before it closes mid-batch
     assert 'settle(it, "failed"' in add and 'BATCH_NOTE = "scale-add-batch"' in add and "!unsaved().length && !B.running" in add
     assert "stopped before it ended" in js
-    # the Curate dialog hands several files, or a data or graph file, to Add a source; the board's button opens it
+    # the Curate dialog hands several files, or a data or graph file, to Curate a source; the board's button opens it
     assert "curateOrAdd(fs)" in js and "addUI.take(fs)" in js and '$("board-curate").onclick = () => { $("board-dialog").close(); addUI.open(); };' in js
     assert '<input type="file" id="curate-pdf" multiple' in page
+    # what the batch takes, by extension; a graph or a bundle is pointed at the button that opens it
+    node = shutil.which("node")
+    if node:
+        script = (f"import {{ refusal }} from {json.dumps((REPO / 'site/addsource.js').as_uri())};\n"
+                  "console.log(JSON.stringify(['a.PDF', 'b.csv', 'c.xlsx', 'd.txt', 'g.json', 'b.zip', 'o.xls', 'n.md', 'x'].map(refusal)));")
+        got = json.loads(subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60).stdout)
+        assert got[:4] == [""] * 4 and all("Open a graph or bundle" in x for x in got[4:6]) and all(got[6:])
 
 
-def test_analyze_is_the_toolbar_twin_of_add_a_source():
+def test_a_private_graph_is_contributed_as_a_public_copy_its_reader_makes():
+    """Every local graph has Contribute. A private one never goes as it is: its button opens the public copy's dialog
+    (the sources ticked), and the copy is what is sent, by a second click. A graph opened from a file is copied with its
+    header's access public; a record's own non-public access and an embargo stay, and then no copy is made."""
+    js = (REPO / "site/explorer.js").read_text(encoding="utf-8")
+    add = (REPO / "site/addsource.js").read_text(encoding="utf-8")
+    fn = js[js.index("async function contribute(only = null) {"):js.index("async function contribute(only = null) {") + 2400]
+    gate = "if (closed.length) return labOf(B.entry) ? addUI.makePublic(B.entry.id, { contribute: true }) : contributeOpened(B);"
+    assert fn.index("graphLevels()") < fn.index(gate) < fn.index("contributeAsking(B)")
+    dialog = add[add.index("  function publicDialog("):add.index("  // its pull request to catal-commons")]
+    assert "go.onclick = () => { d.close(); env.contribute(r.entry); };" in dialog and "r.restricted" in dialog
+    # the copy made is the one sent, whatever is opened meanwhile, and a copy ending late never arms another dialog
+    assert "if (only && B.entry !== only)" in fn and "if (run !== publicRun) return;" in dialog
+    assert "const offer = !active || !canOffer(e)" in js
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    src = js[js.index("function publicVersion("):js.index("function contributeOpened(")]
+    script = (f"import {{ closedLevels, openness, todayISO }} from {json.dumps((REPO / 'site/egress.js').as_uri())};\n" + src
+              + "const doc = (st, own) => ({ graph: { stewardship: st }, nodes: [{ id: 'a', props: own ? { stewardship: own } : {} }], links: [] });\n"
+              "const t = (d) => { try { return closedLevels(publicVersion(d, 'T')); } catch (e) { return e.message; } };\n"
+              "const d = doc({ access: 'institution', project: 'p' }), ok = t(d);\n"
+              "console.log(JSON.stringify([ok, d.graph.stewardship.access, t(doc({ access: 'institution' }, { access: 'project' })),\n"
+              " t(doc({ access: 'embargoed', embargo_until: '2999-01-01' })),\n"
+              " t(doc({ access: 'embargoed', embargo_until: '2000-01-01', access_after_embargo: 'institution' }))]));")
+    run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    ok, original, held, embargo, lapsed = json.loads(run.stdout)
+    assert ok == lapsed == [] and original == "institution" and "1 records state their own" in held and "embargo" in embargo
+
+
+def test_analyze_is_the_toolbar_twin_of_curate_a_source():
     page = (REPO / "site/index.html").read_text()
     js = (REPO / "site/explorer.js").read_text()
     css = (REPO / "site/explorer.css").read_text()
     bar = page[page.index('<header class="gx-toolbar">'):page.index('<form class="gx-search"')]
-    # right after Add a source, the same class, its own chart icon, the panel it controls; the canvas button is gone
+    # right after Curate a source, the same class, its own chart icon, the panel it controls; the canvas button is gone
     assert bar.index('id="add-open"') < bar.index('id="analyze-open"') and bar.count('class="gx-curate-open"') == 2
     assert 'aria-controls="analyze"' in bar and 'aria-pressed="false"' in bar and "<span>Analyze</span>" in bar
     assert 'id="analyze-btn"' not in page and "analyze-btn" not in js
@@ -1118,11 +1153,10 @@ def test_a_graphs_origin_and_its_visibility_are_two_facts_never_mixed(tmp_path):
     assert "is-unsaved" not in js + css and "gx-badge-unsaved" not in js + css
     assert "`(${nth.get(e)}) ${e.title}`" in js
     # Contribute only on a local graph whose every record is public; the picker names origin and visibility apart
-    assert 'const canContribute = (e) => originKey(e) === "local" && accessKey(e) === "public";' in js
-    assert '(canContribute(e) ? contribButton() : "")' in js and "SYNTHETIC_TIP" in js
+    assert 'const canContribute = (e) => canOffer(e) && accessKey(e) === "public";' in js
+    assert 'const offer = !active || !canOffer(e) ? ""' in js and "SYNTHETIC_TIP" in js
     add = (REPO / "site/addsource.js").read_text()
-    assert "(Local · ${esc(env.visibilityLabel(l.entry))})" in add and '["institution", "Private: your lab only (access institution)"]' in add
-    assert "Personal" not in add and '"Team: the project\'s members (access project)"' in add and '["consortium", "Consortium: ' in add
+    assert "(Local · ${esc(env.visibilityLabel(l.entry))})" in add
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
@@ -1211,16 +1245,16 @@ def test_a_graph_made_here_is_deleted_from_its_card():
 
 
 def test_a_public_private_graph_is_contributed_signed_in_one_file_per_source():
-    """Add a source's graphs go to catal-commons only by Contribute, only when public, only signed in with GitHub, and
+    """Curate a source's graphs go to catal-commons only by Contribute, only when public, only signed in with GitHub, and
     as one file per source (the intake takes one source a file); the pull request is kept with the working copy."""
     js = (REPO / "site/explorer.js").read_text()
     worker = (REPO / "site/worker.js").read_text()
     add = (REPO / "site/addsource.js").read_text()
-    contribute = js[js.index("async function contribute()"):js.index("async function contribute()") + 1600]
-    assert "labOf(B.entry)" in contribute and "contributeAsking()" in contribute and "!GH_LOGIN" in contribute
-    assert "if (!copies || nothingToAsk === B.entry.id) return contributeSignedIn();" in js   # no mailbox: straight on
+    contribute = js[js.index("async function contribute(only = null)"):js.index("async function contribute(only = null)") + 2400]
+    assert "labOf(B.entry)" in contribute and "contributeAsking(B)" in contribute and "!GH_LOGIN" in contribute
+    assert "if (!copies || nothingToAsk === B.entry.id) return contributeSignedIn(B);" in js   # no mailbox: straight on
     assert contribute.index("graphLevels()") < contribute.index("labOf(B.entry)")       # public only, checked first
-    assert 'canContribute(e) && GH_LOGIN' in js
+    assert 'L.prUrl || !GH_LOGIN ? ""' in js
     # every source's file in one commit (trees of a few megabytes built one on another, then the commit and the
     # branch), never one request per file, which a contribution of many sources would pass GitHub's write limit with;
     # the pull request's description, carried in a URL, names the first few files

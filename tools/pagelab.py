@@ -381,7 +381,8 @@ def public_copy(base: str | Path, gid: str, new_gid: str, steps: list[int], titl
     """A public copy of a private graph: a new private graph whose access is public, made by the same steps as the
     original (its manifest's) with only the sources the reader chose (``steps``: indexes into the manifest's steps,
     after its first, ``new``). A graph's access is fixed when it is made, so the copy is made anew rather than the
-    original changed; the original is never touched, and the copy's manifest rebuilds it on the command line.
+    original changed; the original is never touched, and the copy's manifest rebuilds it on the command line. A paper
+    curated into the private graph took that graph's stewardship, so its file in the copy takes the copy's.
 
     What may be public is the reader's choice, source by source: a published paper's records state public facts (its
     quotes are withheld when it is contributed, by its rights), while a table of the reader's own data usually may not
@@ -422,6 +423,12 @@ def public_copy(base: str | Path, gid: str, new_gid: str, steps: list[int], titl
                 to = dst / p.relative_to(src)
                 to.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(p, to, dirs_exist_ok=True) if p.is_dir() else shutil.copy2(p, to)
+            if s.get("step") == "graph" and s.get("publication"):
+                paper = load_doc(dst / rel)
+                own = (paper.get("graph") or {}).get("stewardship")
+                if own and pgraph.stewardship_of(own) == pgraph.stewardship_of(st):
+                    paper["graph"]["stewardship"] = (load_doc(dst / GRAPH).get("graph") or {}).get("stewardship")
+                    write_canonical(dst / rel, paper)
             if s.get("step") == "table":
                 res = table(base, new_gid, rel, (s.get("read") or {}).get("options") or {}, write=True, repo=repo)
                 ok = res.get("status") == "added"

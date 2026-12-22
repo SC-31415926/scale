@@ -74,7 +74,7 @@ lost.
      `title` when that is short; a longer title is cut to its leading words, and the export says so.
    - **Every kg-bundle carries its document** — the bundle ships the scale-catal document under `scale/` with the
      rights of the sources it quotes, lossless and within the caps (docs/kg-bundle-format.md), which queries, answers
-     and the graph explorer's *Add a source* read. Quotes beyond a source's cap stop the export: cap them first
+     and the graph explorer read. Quotes beyond a source's cap stop the export: cap them first
      (`scale evidence cap`), never ship a bundle without its document. `--with-document` is kept and changes nothing.
 5. **Ship texts only under a stated licence:** `--text <publication id>=<file>:<licence>` for a source
    whose licence allows redistribution (a US patent, an open licence), never a text you may only quote.

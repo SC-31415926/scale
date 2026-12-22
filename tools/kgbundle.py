@@ -706,8 +706,8 @@ def export(doc: dict, spec: dict, out: Path, bundle_id: str, version: str = "1.0
 
     ``document`` (a rights file's content, ``{limits, sources}``) ships the scale-catal document the bundle is made of,
     as the bundle's audience sees it, under ``scale/`` with the rights of the sources it quotes (:data:`DOCUMENT`): the
-    lossless original, which SCALE reads where the format's graph would lose what it cannot carry (the graph explorer's
-    Add a source merges it into a private graph). Its quotes must be within those rights' caps, or nothing is written.
+    lossless original, which SCALE reads where the format's graph would lose what it cannot carry (the graph explorer
+    opens it). Its quotes must be within those rights' caps, or nothing is written.
     Without it, an earlier export's ``scale/`` is removed."""
     bundle_title = " ".join((title or "").split())        # the parameter; ``title`` is reused below
     pinned = (doc.get("graph") or {}).get("schema_version") if isinstance(doc, dict) else None
@@ -1430,7 +1430,7 @@ def _document(doc: dict, data: dict) -> dict:
              "schema": g.get("schema"), "schema_version": g.get("schema_version"),
              "nodes": len(doc.get("nodes") or []), "links": len(doc.get("links") or []),
              "note": "the scale-catal document this bundle was exported from, as the bundle's audience sees it: "
-                     "lossless, for SCALE (the graph explorer's Add a source merges it into a private graph); "
+                     "lossless, for SCALE (the graph explorer opens it); "
                      "kg/graph.json is the format's graph"}
     return {"bytes": body, "rights": text, "entry": entry}
 

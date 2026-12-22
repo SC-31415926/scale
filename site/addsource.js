@@ -1,9 +1,10 @@
-// Add a source (the graph explorer, docs/data.md): any source into a private graph, in this browser, by the code of
+// Curate a source (the graph explorer, docs/data.md): up to 5 files (.pdf, .csv, .xlsx, .txt) into one private graph, in
+// this browser, by the code of
 // `scale add-source` (scale.pagelab in the worker). A file is read by the Python router (scale.addsource.detect), so
 // the page and the command line agree on what it is: a table (CSV, .xlsx) is matched to the built-in mappings and shown
 // for the reader to confirm (the template and its score, each role's column and unit, the wide columns, the questions,
-// what will not be read) before `scale add-source` adds it; a publication (PDF, text) goes to the in-browser curation; a
-// graph file opens, or merges into a private graph. A private graph lives in this tab (the worker) and in a working
+// what will not be read) before `scale add-source` adds it; a publication (PDF, text) goes to the in-browser curation. A
+// graph file or a bundle is not a source: Open a graph or bundle opens it. A private graph lives in this tab (the worker) and in a working
 // copy in this browser's storage (IndexedDB), which a browser may clear: its download (one zip: the graph, the mappings,
 // the sources and a manifest that rebuilds it on the command line) is the durable copy, and the page says so until it
 // is downloaded. Nothing is uploaded until its reader presses Contribute (a public one only, signed in with GitHub).
@@ -115,10 +116,16 @@ export function labId(title, rand = Math.random) {
   const stem = String(title || "graph").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "graph";
   return `${stem}-${Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0")}`;
 }
-// The options `scale add-source` takes from the reader's answers (state.opts), without empty ones; confirm de-duplicated.
-export function graphFileTitle(text) {
-  try { return String(JSON.parse(text).graph?.title || "").replace(/\s+/g, " ").trim(); } catch { return ""; }
+// The files a batch takes, by extension; for any other, why it is left out ("" for one it takes).
+export const TAKES = [".pdf", ".csv", ".xlsx", ".txt"];
+export function refusal(name) {
+  const ext = (String(name).toLowerCase().match(/\.[a-z0-9]+$/) || [""])[0];
+  if (TAKES.includes(ext)) return "";
+  if (ext === ".json" || ext === ".zip") return "a graph or a bundle opens directly, with Open a graph or bundle in the Graphs panel";
+  if (ext === ".xls") return "save it as .xlsx or .csv";
+  return `not one of ${TAKES.join(", ")}`;
 }
+// The options `scale add-source` takes from the reader's answers (state.opts), without empty ones; confirm de-duplicated.
 export function cleanOpts(o) {
   const out = {};
   for (const [k, v] of Object.entries(o || {})) {
@@ -195,7 +202,7 @@ export async function forget(id) { try { await idbDo("readwrite", (s) => s.delet
 export async function kept() { try { return (await idbDo("readonly", (s) => s.getAll())) || []; } catch { return []; } }
 
 // ------------------------------------------------------------------------------------------ the private graphs
-export const MAX_BATCH = 5;                    // files uploaded in one batch of Add a source; a .zip is one
+export const MAX_BATCH = 5;                    // files curated in one batch of Curate a source
 export const labs = new Map();                  // id -> { id, entry, text, doc, manifest, saved, kept, steps }
 export const unsaved = () => [...labs.values()].filter((l) => !l.saved);
 
@@ -206,8 +213,6 @@ export function addSource(env) {
   const { $, esc } = env;
   const lab = (fn, args) => env.rpc({ op: "lab", fn, args }).then((r) => { if (r && r.error) throw new Error(r.error); return r; });
   const st = { file: null, b64: "", det: null, into: "", staged: "", opts: {}, ticked: new Set(), res: null, busy: false, seq: 0, help: null };
-  const prefs = (() => { try { return JSON.parse(localStorage.getItem("scale-add-prefs") || "{}"); } catch { return {}; } })();
-  const savePrefs = (p) => { try { localStorage.setItem("scale-add-prefs", JSON.stringify(p)); } catch { /* per-viewer convenience only */ } };
 
   // a private graph's state after a change: its files from the worker, its working copy kept
   async function refresh(l, { saved = false } = {}) {
@@ -227,7 +232,6 @@ export function addSource(env) {
     const l = { id, entry: { id, title, from: "lab" }, saved: false, kept: false, savedSha: "" };
     labs.set(id, l);
     await refresh(l);
-    savePrefs({ project, contributor });                     // never the access: public is chosen each time
     return l;
   }
   async function download(id) {
@@ -268,27 +272,27 @@ export function addSource(env) {
   }
 
   // ---------------------------------------------------------------------------------------- the dialog: a batch
-  // Up to MAX_BATCH files at once (of any kind, a .zip one of them), all into ONE private graph, made once when the batch
-  // starts: graphs and bundles merge first (no questions), then each table is confirmed in turn (or skipped), then each
-  // paper is curated with the reader's key. A failure is that file's; the rest go on. Each file's outcome is kept and
+  // Up to MAX_BATCH files at once (.pdf, .csv, .xlsx, .txt), all into ONE private graph, made once when the batch
+  // starts: each table is confirmed in turn (or skipped), then each paper is curated with the reader's key. A failure is that file's; the rest go on. Each file's outcome is kept and
   // the batch ends with one summary. While it runs, the files not yet added are noted in this browser, so that a reload
   // says which ones to add again.
   const step = $("add-step");
-  const B = { items: [], dropped: [], running: false, gid: "", head: "", attest: false, typed: false, seq: 0, token: 0 };
-  const KIND = { table: "table", paper: "paper", graph: "graph", bundle: "bundle", download: "private-graph download", unknown: "unreadable" };
-  const STATE = { reading: "reading…", waiting: "waiting", confirm: "needs your confirmation", curating: "curating", merging: "merging",
+  const B = { items: [], dropped: [], refused: [], running: false, gid: "", head: "", attest: false, typed: false, seq: 0, token: 0 };
+  const KIND = { table: "table", paper: "paper", unknown: "unreadable" };
+  const STATE = { reading: "reading…", waiting: "waiting", confirm: "needs your confirmation", curating: "curating",
     added: "added", unchanged: "already there", failed: "failed", skipped: "skipped", "needs key": "needs your key" };
   function reset() {
     Object.assign(st, { file: null, b64: "", det: null, into: "", staged: "", opts: {}, ticked: new Set(), res: null, busy: false, help: null });
-    Object.assign(B, { items: [], dropped: [], running: false, gid: "", head: "", attest: false, typed: false, token: B.token + 1 });
+    Object.assign(B, { items: [], dropped: [], refused: [], running: false, gid: "", head: "", attest: false, typed: false, token: B.token + 1 });
     $("add-file").value = "";
-    $("add-file-name").textContent = `Drop files here (up to ${MAX_BATCH}), or choose them`;
+    $("add-file-name").textContent = `Drop up to ${MAX_BATCH} files here, or choose them`;
     $("add-drop").classList.remove("has-file");
     $("add-pick").hidden = false;
     step.hidden = true;
     step.innerHTML = "";
   }
   function open() {
+    moreInto = "";
     if (!$("add-dialog").open) $("add-dialog").showModal();
     if (!B.running && B.done) { B.done = false; reset(); }
     else if (!B.running) renderPick();               // a key set meanwhile changes what the papers need
@@ -316,7 +320,8 @@ export function addSource(env) {
   // ---- choosing: files into the list, each read by the Python router (what it is)
   async function addFiles(list) {
     if (B.running) return;
-    const files = [...(list || [])];
+    const all = [...(list || [])], files = all.filter((f) => !refusal(f.name));
+    B.refused = all.filter((f) => refusal(f.name)).map((f) => ({ name: f.name, why: refusal(f.name) }));
     const room = Math.max(0, MAX_BATCH - B.items.length);
     B.dropped = [...B.dropped, ...files.slice(room).map((f) => f.name)];
     const fresh = files.slice(0, room).map((file) => ({ key: `i${++B.seq}`, name: file.name, file, size: file.size, kind: "", state: "reading" }));
@@ -328,24 +333,17 @@ export function addSource(env) {
   async function readItem(it) {
     const token = B.token;
     try {
-      if (/\.zip$/i.test(it.name)) {
-        const pg = privateGraphIn(await readZip(new Uint8Array(await it.file.arrayBuffer())));
-        Object.assign(it, pg ? { kind: "download", pg } : { kind: "bundle" }, { state: "waiting" });
-        return;
-      }
       it.b64 = bytesToB64(new Uint8Array(await it.file.arrayBuffer()));
       const r = await lab("detect", { name: it.name, data_b64: it.b64 });
       it.det = r.detected;
-      it.kind = { table: "table", graph: "graph", document: "paper" }[it.det.route] || "unknown";
-      // the page takes papers and graphs; a data file goes in on the command line, by the same code
-      if (it.kind === "table") { it.state = "failed"; it.why = `a data table is added on the command line: scale add-source ${it.name} --into graph.json`; return; }
-      it.title = it.kind === "paper" ? await env.paperTitle(it.file) : it.kind === "graph" ? graphFileTitle(await it.file.text()) : "";
+      it.kind = { table: "table", document: "paper" }[it.det.route] || "unknown";
+      it.title = it.kind === "paper" ? await env.paperTitle(it.file) : "";
       it.state = "waiting";
     } catch (e) { Object.assign(it, { kind: it.kind || "unknown", state: "failed", why: e.message || String(e) }); }
     if (token === B.token) renderPick();
   }
-  // A new graph is named by what it holds, never by a file's name: the paper's own title (or a graph file's), "and N more"
-  // for a batch. Read from the file when it is chosen; when the file does not say it, looked up by its DOI once Add them
+  // A new graph is named by what it holds, never by a file's name: the paper's own title, "and N more"
+  // for a batch. Read from the file when it is chosen; when the file does not say it, looked up by its DOI once Curate
   // is pressed, and else taken from the Source once curated. A title the reader typed is kept.
   function batchTitle() {
     const live = B.items.filter((x) => x.state !== "failed"), named = live.find((x) => x.title);
@@ -364,12 +362,12 @@ export function addSource(env) {
   // the batch before it runs: the list (each removable), what will happen to papers, the graph it goes into, Start
   function renderPick() {
     if (B.running) return;
-    if (!B.items.length && !B.dropped.length) { step.hidden = true; step.innerHTML = ""; return; }
+    if (!B.items.length && !B.dropped.length && !B.refused.length) { step.hidden = true; step.innerHTML = ""; return; }
     step.hidden = false;
     if (!$("batch-list")) {
       step.innerHTML = `<p class="gx-subtle" id="batch-note"></p><ol class="gx-batch" id="batch-list" aria-label="The sources of this batch"></ol>
         <div id="batch-papers"></div>${intoForm(batchTitle(), "The paper's title, filled in when it is read")}
-        <div class="gx-add-foot"><menu class="gx-add-menu"><button type="button" class="gx-btn" id="batch-clear">Clear</button><button type="button" class="gx-btn gx-btn-primary" id="batch-start">Add them</button></menu></div>`;
+        <div class="gx-add-foot"><menu class="gx-add-menu"><button type="button" class="gx-btn" id="batch-clear">Clear</button><button type="button" class="gx-btn gx-btn-primary" id="batch-start">Curate</button></menu></div>`;
       wireInto();
       $("batch-clear").onclick = reset;
       $("batch-start").onclick = () => run();
@@ -378,8 +376,9 @@ export function addSource(env) {
     if (!B.typed) $("add-title-in").value = batchTitle();
     $("add-file-name").textContent = `${B.items.length} of ${MAX_BATCH} files chosen · drop or choose more`;
     $("add-drop").classList.toggle("has-file", !!B.items.length);
-    $("batch-note").innerHTML = (B.dropped.length ? `<span class="gx-card-warn">At most ${MAX_BATCH} files a batch (a .zip is one): left out ${esc(B.dropped.join(", "))}. Add them in another batch.</span> ` : "")
-      + `All of them go into one private graph. Graphs merge first, then each paper is curated.`;
+    $("batch-note").innerHTML = (B.dropped.length ? `<span class="gx-card-warn">At most ${MAX_BATCH} files at once: left out ${esc(B.dropped.join(", "))}. Curate them in another batch, into the same graph.</span> ` : "")
+      + B.refused.map((r) => `<span class="gx-card-warn">${esc(r.name)} was left out: ${esc(r.why)}.</span> `).join("")
+      + "All of them go into one graph. You confirm how each table is read, then each paper is curated.";
     $("batch-list").innerHTML = rows(true);
     $("batch-list").querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => { B.items = B.items.filter((x) => x.key !== b.dataset.remove); if (!B.items.length) B.dropped = []; renderPick(); }));
     const papers = count("paper"), key = env.key();
@@ -387,7 +386,7 @@ export function addSource(env) {
       ? `<div class="gx-add-q"><p>${papers} ${papers === 1 ? "paper" : "papers"}: each one's text goes to <b>${esc(key)}</b> with your key, and to no
           one else; the model curates them one after another by SCALE's curate-corpus skill in this browser, every quote checked against the text. A PDF or text is never kept.</p>
         <label class="gx-check"><input type="checkbox" id="batch-attest"${B.attest ? " checked" : ""}> I have lawful access to ${papers === 1 ? "this paper" : "these papers"} (for example through my library) and curate ${papers === 1 ? "it" : "them"} to record the knowledge ${papers === 1 ? "it reports" : "they report"}: only what is derived from ${papers === 1 ? "it" : "them"} (findings, values and short cited quotes).</label></div>`
-      : `<div class="gx-add-q gx-ask"><p>${papers} ${papers === 1 ? "paper" : "papers"}: curating needs your own API key, so ${papers === 1 ? "it is" : "they are"} marked <i>needs your key</i>; the graphs still go in.</p>
+      : `<div class="gx-add-q gx-ask"><p>${papers} ${papers === 1 ? "paper" : "papers"}: curating needs your own API key, so ${papers === 1 ? "it is" : "they are"} marked <i>needs your key</i>; the tables still go in.</p>
         <button type="button" class="gx-btn gx-btn-tiny" id="batch-key">Set an API key</button></div>`;
     if ($("batch-attest")) $("batch-attest").onchange = () => { B.attest = $("batch-attest").checked; syncStart(); };
     if ($("batch-key")) $("batch-key").onclick = () => { $("add-dialog").close(); env.openKeyMenu(); };
@@ -397,15 +396,15 @@ export function addSource(env) {
     const reading = B.items.some((x) => x.state === "reading"), any = B.items.some((x) => x.state === "waiting");
     const needAttest = count("paper") && env.key() && !B.attest;
     $("batch-start").disabled = reading || !any || !!needAttest;
-    $("batch-start").title = reading ? "Still reading the files" : !any ? "Nothing to add" : needAttest ? "Tick the statement about the papers first" : "";
+    $("batch-start").title = reading ? "Still reading the files" : !any ? "Nothing to curate" : needAttest ? "Tick the statement about the papers first" : "";
   }
 
-  // ---- running: one private graph, made once; graphs, then tables one at a time, then papers
+  // ---- running: one private graph, made once; tables one at a time, then papers
   const BATCH_NOTE = "scale-add-batch";
   function note() {                                // the files not yet added, for a reload to name (this browser only)
     if (!B.gid) return;
     try {
-      const left = B.items.filter((x) => ["waiting", "confirm", "curating", "merging"].includes(x.state)).map((x) => x.name);
+      const left = B.items.filter((x) => ["waiting", "confirm", "curating"].includes(x.state)).map((x) => x.name);
       if (left.length) localStorage.setItem(`${BATCH_NOTE}:${B.gid}`, JSON.stringify({ gid: B.gid, left }));
       else localStorage.removeItem(`${BATCH_NOTE}:${B.gid}`);
     } catch { /* the note is a convenience; the private graph is kept either way */ }
@@ -417,8 +416,6 @@ export function addSource(env) {
   const settle = (it, state, extra = {}) => { Object.assign(it, { state }, extra); renderRun(); };
   async function run() {
     if (count("paper") && env.key() && !B.attest) { renderPick(); return; }   // the papers' statement, ticked first
-    const download = B.items.find((x) => x.kind === "download" && x.state === "waiting");
-    if (download && B.items.length === 1) return reopen(download.pg);     // a download alone: opened as the graph it was
     const c = chosen();
     B.running = true;
     $("add-pick").hidden = true;
@@ -435,10 +432,8 @@ export function addSource(env) {
     $("batch-into").innerHTML = `Into the private graph <b>${esc(l.entry.title)}</b>`;
     renderRun();
     for (const it of B.items.filter((x) => x.state === "waiting")) {   // what never goes in, said at once
-      if (it.kind === "download") settle(it, "skipped", { why: "a private graph's download opens on its own: add it alone" });
-      else if (it.kind === "unknown") settle(it, "failed", { why: it.why || "not a file this page reads" });
+      if (it.kind === "unknown") settle(it, "failed", { why: it.why || "not a file this page reads" });
     }
-    for (const it of B.items.filter((x) => (x.kind === "graph" || x.kind === "bundle") && x.state === "waiting")) await mergeItem(l, it);
     const tables = B.items.filter((x) => x.kind === "table" && x.state === "waiting");
     for (const [i, it] of tables.entries()) await confirmTable(l, it, i + 1, tables.length);
     const papers = B.items.filter((x) => x.kind === "paper" && x.state === "waiting");
@@ -453,32 +448,6 @@ export function addSource(env) {
     B.running = false;
     note();
     summary(l);
-  }
-  async function mergeItem(l, it) {
-    settle(it, "merging");
-    B.head = "";
-    show(`<p class="gx-subtle">Merging ${esc(it.name)}…</p>`);
-    let staged = "";
-    try {
-      let res;
-      if (it.kind === "bundle") {                    // a knowledge-graph bundle: the scale-catal document it ships, merged
-        const d = await env.readBundleDocument(it.file);
-        if (!d) throw new Error("this bundle ships no scale-catal document (scale graph export --to kg-bundle --with-document makes one that does): its own graph is a display form, its values converted to the format's units, so it is not merged; Open a graph or bundle shows it");
-        show(`<p class="gx-subtle">Merging ${esc(it.name)}: its scale-catal document (${esc(d.manifest.scale_document.nodes ?? "?")} records, ${esc(d.manifest.scale_document.links ?? "?")} links)…</p>`);
-        res = await lab("bundle", { gid: l.id, name: it.name, text: d.text, rights_yaml: d.rights,
-          about: { bundle_id: d.manifest.bundle_id || null, version: d.manifest.version || null, file: d.name } });
-      } else {
-        const s = await lab("stage", { gid: l.id, name: it.name, data_b64: it.b64 });
-        staged = s.file;
-        res = await lab("graph", { gid: l.id, file: s.file, write: true });
-      }
-      if (!["merged", "unchanged"].includes(res.status)) throw new Error(res.status === "invalid" ? `it does not validate (${(res.validation?.first_errors || []).map((e) => e.message).slice(0, 2).join("; ")})` : `not merged (${res.status})`);
-      await refresh(l);
-      settle(it, res.status === "merged" ? "added" : "unchanged", { res, what: `${res.added || 0} records and links added`, why: "" });
-    } catch (e) {
-      if (staged) await lab("unstage", { gid: l.id, file: staged }).catch(() => {});
-      settle(it, "failed", { why: e.message || String(e) });
-    }
   }
   // a table: the mapping view (the same as for one file), with Skip; resolves when it is added, skipped or failed
   function confirmTable(l, it, n, of) {
@@ -531,7 +500,6 @@ export function addSource(env) {
       <ul class="gx-subtle gx-batch-checks">
         ${B.items.some((x) => x.kind === "table" && x.res) ? "<li>Tables: every value cites a cell, checked against its file; the assumptions you confirmed are yours.</li>" : ""}
         ${B.items.some((x) => x.kind === "paper" && x.res) ? "<li>Papers: every quote checked against the paper's text by SCALE's check.</li>" : ""}
-        ${B.items.some((x) => (x.kind === "graph" || x.kind === "bundle") && x.res) ? "<li>Merged graphs: their records come as they were; the data files their Datasets cite are not here, so those cells are not checked.</li>" : ""}
         <li>The graph follows the schema (validated after each source).</li></ul>
       <p class="gx-add-remind" role="alert"><b>Download it.</b> This private graph lives in this tab${l.kept ? " and in a working copy in this browser's storage, which the browser can clear" : " only (this browser keeps no copy)"}; the download is the durable copy, and the command line rebuilds it from the download.</p>
       <div class="gx-done-next">
@@ -545,76 +513,49 @@ export function addSource(env) {
     $("done-download").onclick = async () => { await download(l.id); $("done-download").textContent = "Download started"; };
     $("done-graph").onclick = () => { $("add-dialog").close(); env.showLab(l, "graph"); };
     $("done-analyze").onclick = () => { $("add-dialog").close(); env.showLab(l, "analyze"); };
-    $("done-more").onclick = () => { B.done = false; reset(); };
+    $("done-more").onclick = () => { B.done = false; reset(); moreInto = l.id; };
     $("done-download").focus();
   }
-  // a private graph's download, opened again: its folder back in the worker, as a private graph of this page
+  // a private graph's download, opened again (Open a graph or bundle): its folder back in the worker, as a private graph
+  // of this page; an error says why it was not opened
   async function reopen(pg) {
-    busy("Restoring the private graph from its download…");
-    try {
-      let id = String(pg.manifest.id || "").match(/^[a-z0-9][a-z0-9-]{0,63}$/) ? pg.manifest.id : labId(pg.manifest.graph?.title);
-      if (labs.has(id)) id = labId(pg.manifest.graph?.title || id);
-      const g = pg.files["graph.json"], sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", g))].map((x) => x.toString(16).padStart(2, "0")).join("");
-      if (pg.manifest.graph?.sha256 && sha !== pg.manifest.graph.sha256) throw new Error("its graph.json is not the one its manifest names (changed after the download?): not opened");
-      const contents = {};
-      for (const [rel, b] of Object.entries(pg.files)) contents[rel] = bytesToB64(b);
-      await lab("restore", { gid: id, contents });
-      const l = { id, entry: { id, title: pg.manifest.graph?.title || id, from: "lab" }, saved: true, kept: false, savedSha: pg.manifest.graph?.sha256 || "" };
-      labs.set(id, l);
-      await refresh(l, { saved: true });
-      B.done = true;
-      $("add-pick").hidden = true;
-      show(`<p><b>${esc(l.entry.title)}</b> is open again as a private graph (${esc(l.doc.nodes.length)} records), from its download:
-        add sources to it here, then download it again.</p>
-        <div class="gx-done-next"><button type="button" class="gx-btn gx-btn-primary" id="done-graph">Explore the graph</button>
-        <button type="button" class="gx-btn" id="done-analyze">Analyze</button><button type="button" class="gx-btn" id="done-more">Add sources to it</button></div>`);
-      $("done-graph").onclick = () => { $("add-dialog").close(); env.showLab(l, "graph"); };
-      $("done-analyze").onclick = () => { $("add-dialog").close(); env.showLab(l, "analyze"); };
-      $("done-more").onclick = () => { B.done = false; reset(); };
-    } catch (e) { fail(e.message || String(e)); }
+    let id = String(pg.manifest.id || "").match(/^[a-z0-9][a-z0-9-]{0,63}$/) ? pg.manifest.id : labId(pg.manifest.graph?.title);
+    if (labs.has(id)) id = labId(pg.manifest.graph?.title || id);
+    const g = pg.files["graph.json"], sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", g))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    if (pg.manifest.graph?.sha256 && sha !== pg.manifest.graph.sha256) throw new Error("its graph.json is not the one its manifest names (changed after the download?): not opened");
+    const contents = {};
+    for (const [rel, b] of Object.entries(pg.files)) contents[rel] = bytesToB64(b);
+    await lab("restore", { gid: id, contents });
+    const l = { id, entry: { id, title: pg.manifest.graph?.title || id, from: "lab" }, saved: true, kept: false, savedSha: pg.manifest.graph?.sha256 || "" };
+    labs.set(id, l);
+    await refresh(l, { saved: true });
+    await env.showLab(l, "graph");
+    return l;
   }
 
   // the graph a source goes into: a private graph of this page, or a new one (its stewardship: never public by default)
-  // who a new private graph belongs to: these defaults unless the reader opens Advanced and changes them
+  // who a new graph belongs to: placeholders the schema asks for, never asked of the reader (Contribute leaves them out)
   const DEFAULT_PROJECT = "lab:project/my-project", DEFAULT_LAB = "lab:org/my-lab";
+  let moreInto = "";                               // "Add more sources" after a batch: into that graph; else a new one
   function intoForm(defaultTitle, hint = "") {
-    const mine = [...labs.values()];
-    const last = mine.length ? mine[mine.length - 1].id : "";
+    const mine = [...labs.values()], pre = labs.has(moreInto) ? moreInto : "";
+    moreInto = "";
     return `<fieldset class="gx-add-into"><legend>Into</legend>
-      <select id="add-into" aria-label="The private graph it goes into">${mine.map((l) => `<option value="${esc(l.id)}"${l.id === last ? " selected" : ""}>${esc(l.entry.title)} (Local · ${esc(env.visibilityLabel(l.entry))})</option>`).join("")}
-        <option value=""${mine.length ? "" : " selected"}>A new local graph</option></select>
-      <div class="gx-add-new" id="add-new"${mine.length ? " hidden" : ""}>
+      <select id="add-into" aria-label="The graph it goes into"><option value=""${pre ? "" : " selected"}>A new local graph</option>${mine.map((l) =>
+        `<option value="${esc(l.id)}"${l.id === pre ? " selected" : ""}>${esc(l.entry.title)} (Local · ${esc(env.visibilityLabel(l.entry))})</option>`).join("")}</select>
+      <div class="gx-add-new" id="add-new"${pre ? " hidden" : ""}>
         <label>Title <input type="text" id="add-title-in" value="${esc(defaultTitle)}" placeholder="${esc(hint)}" maxlength="200"></label>
-        <label>Who may read it (access) <select id="add-access">
-          ${[["institution", "Private: your lab only (access institution)"], ["project", "Team: the project's members (access project)"], ["consortium", "Consortium: the institutions of the graph's projects (access consortium)"], ["public", "Public: anyone may read it (access public; only for data you may publish)"]]
-            .map(([v, t]) => `<option value="${v}"${v === "institution" ? " selected" : ""}>${t}</option>`).join("")}</select></label>
-        <p class="gx-subtle">Who may read the graph once you share it; in this browser it is yours alone.</p>
-        <p class="gx-add-hint gx-subtle" id="add-access-hint"><b>To contribute it to catal-commons later, choose Public:</b>
-          only a public graph can be contributed. A private graph can still be made public later, as a new copy with
-          the sources you choose (<i>Make public…</i> on its card).</p>
-        <details class="gx-add-advanced" id="add-advanced">
-          <summary>Advanced: project and lab</summary>
-          <p class="gx-subtle">Who the graph belongs to: Private access means your lab's members, Team the project's.
-            They stay in this browser and in your download; Contribute leaves them out, so catal-commons never holds them.
-            Leave the defaults unless you share the graph with a team.</p>
-          <div class="gx-add-two">
-            <label>Project <input type="text" id="add-project" value="${esc(prefs.project || DEFAULT_PROJECT)}" placeholder="${DEFAULT_PROJECT}" title="An id with a prefix: lab:project/…"></label>
-            <label>Your lab <input type="text" id="add-contributor" value="${esc(prefs.contributor || DEFAULT_LAB)}" placeholder="${DEFAULT_LAB}" title="Your institution's id with a prefix: lab:org/…"></label>
-          </div>
-        </details>
+        <label>Who may read it <select id="add-access"><option value="institution" selected>Private</option><option value="public">Public</option></select></label>
       </div></fieldset>`;
   }
   function wireInto(onChange = () => {}) {
     const sel = $("add-into");
     sel.onchange = () => { $("add-new").hidden = !!sel.value; onChange(); };
-    const acc = $("add-access"), adv = $("add-advanced");     // Team and Consortium are defined by these ids: shown
-    if (acc && adv) acc.addEventListener("change", () => { if (["project", "consortium"].includes(acc.value)) adv.open = true; });
   }
   function chosen() {                               // the form's choice: a private graph's id, or a new one's settings
     const id = $("add-into")?.value;
     if (id) return { id };
-    return { new: { title: $("add-title-in").value.trim() || "My private graph", project: $("add-project").value.trim() || DEFAULT_PROJECT,
-      contributor: $("add-contributor").value.trim() || DEFAULT_LAB, access: $("add-access").value } };
+    return { new: { title: $("add-title-in").value.trim() || "My graph", project: DEFAULT_PROJECT, contributor: DEFAULT_LAB, access: $("add-access").value } };
   }
   async function target(c = chosen()) {             // the chosen private graph, made now if it is new
     return c.id ? labs.get(c.id) : create(c.new);
@@ -866,7 +807,7 @@ export function addSource(env) {
     $("done-download").onclick = async () => { await download(l.id); $("done-download").textContent = "Downloaded"; };
     $("done-graph").onclick = () => { $("add-dialog").close(); env.showLab(l, "graph"); };
     $("done-analyze").onclick = () => { $("add-dialog").close(); env.showLab(l, "analyze"); };
-    $("done-more").onclick = () => { B.done = false; reset(); };
+    $("done-more").onclick = () => { B.done = false; reset(); moreInto = l.id; };
     $("done-download").focus();
   }
 
@@ -929,54 +870,83 @@ export function addSource(env) {
   function take(files) { open(); if (B.done) { B.done = false; reset(); } addFiles(files); }
   // Make public: a graph's access is fixed when it is made, so a private graph is made public as a new copy, by the
   // steps of its manifest, with the sources the reader ticks (pagelab.public_copy); the private graph stays as it is.
-  // Papers are ticked first (a published paper states public facts; its quotes are withheld when contributed); a table
-  // or a merged graph is the reader's own data until they say otherwise.
+  // Nothing is ticked first: the page cannot tell a published paper from a manuscript, and a table or a merged graph is
+  // the reader's own data until they say otherwise.
   function stepChoice(s, i) {
     const file = String(s.file || "").split("/").pop();
-    if (s.step === "graph" && s.publication) return { i, on: true, what: "Paper", name: s.publication.curated?.file || file,
-      note: "a published paper: its findings and values; its quotes are withheld when you contribute it" };
+    if (s.step === "graph" && s.publication) return { i, on: false, what: "Paper", name: s.publication.curated?.file || file,
+      note: "tick it if it is published: its findings and values go; its quotes are withheld unless its licence is open" };
     if (s.step === "graph" && s.bundle) return { i, on: false, what: "Bundle", name: s.bundle.file || s.bundle.name || file,
       note: "tick it only if everything in it may be public" };
     if (s.step === "graph") return { i, on: false, what: "Graph file", name: file, note: "tick it only if everything in it may be public" };
     if (s.step === "table") return { i, on: false, what: "Data file", name: file + (s.read?.sheet ? ` (sheet ${s.read.sheet})` : ""),
-      note: "your data: it stays private unless you may publish it" };
+      note: "your data: tick it only if you may publish it; catal-commons takes it only with the paper it is linked to" };
     return null;
   }
-  function makePublic(id) {
-    const l = labs.get(id), d = $("public-dialog");
-    if (!l || !d) return;
-    const choices = (l.manifest?.steps || []).map(stepChoice).filter(Boolean);
-    $("public-from").textContent = l.entry.title;
-    $("public-name").value = `${l.entry.title} (public)`;
-    $("public-err").hidden = true;
-    $("public-steps").innerHTML = choices.length ? choices.map((c) => `<label class="gx-check"><input type="checkbox" data-step="${c.i}"${c.on ? " checked" : ""}>
-        <span><b>${esc(c.what)}:</b> ${esc(c.name)}<span class="gx-subtle">${esc(c.note)}</span></span></label>`).join("")
-      : `<p class="gx-subtle">This graph holds no source yet.</p>`;
-    const sync = () => { $("public-go").disabled = !d.querySelector("[data-step]:checked"); };
-    d.querySelectorAll("[data-step]").forEach((b) => (b.onchange = sync));
-    sync();
-    $("public-go").textContent = "Make the public copy";
-    $("public-go").onclick = async () => {
-      const steps = [...d.querySelectorAll("[data-step]:checked")].map((b) => Number(b.dataset.step));
-      const title = $("public-name").value.trim() || `${l.entry.title} (public)`;
-      $("public-go").disabled = true;
-      $("public-go").textContent = "Making the copy…";
-      $("public-err").hidden = true;
-      try {
+  function makePublic(id, { contribute = false } = {}) {
+    const l = labs.get(id);
+    if (!l) return;
+    publicDialog({ from: l.entry.title, contribute, choices: (l.manifest?.steps || []).map(stepChoice).filter(Boolean),
+      make: async (steps, title) => {
         const nid = labId(title);
         const r = await lab("public_copy", { gid: id, new_gid: nid, steps, title });
         const c = { id: nid, entry: { id: nid, title: r.title || title, from: "lab" }, saved: false, kept: false, savedSha: "" };
         labs.set(nid, c);
         await refresh(c);
-        d.close();
         await env.showLab(c, "graph");
-        env.status(`Made ${c.entry.title}: public, ${r.nodes} records from ${steps.length} ${steps.length === 1 ? "source" : "sources"}; `
-          + (r.restricted ? `${r.restricted} records keep their own non-public access, so it cannot be contributed as it is.`
-            : `${l.entry.title} stays private. Download the copy to keep it; Contribute is on its card.`));
+        return { title: c.entry.title, records: r.nodes, restricted: r.restricted, entry: c.entry };
+      } });
+  }
+  // The dialog of a public copy: the sources ticked, a title, then make(steps, title) -> { title, records, restricted }.
+  // With `contribute` (Contribute on a private graph) the copy, once made, is contributed by a second click, which
+  // GitHub's sign-in window needs to open in.
+  let publicRun = 0;                              // the dialog's latest opening: a copy ending after it was closed says so only
+  function publicDialog({ from, choices, make, contribute, replaces = false }) {
+    const d = $("public-dialog"), go = $("public-go"), run = ++publicRun;
+    $("public-how").innerHTML = replaces
+      ? `This makes a <b>public copy</b> of <b>${esc(from)}</b>, which takes its place in the list here; your file stays as it is.`
+      : `A graph's access is set when it is made, so this makes a <b>new public copy</b> from the sources you choose, by the same steps that made <b>${esc(from)}</b>, which stays private as it is.`;
+    const label = contribute ? "Make the public copy to contribute" : "Make the public copy";
+    $("public-title").textContent = contribute ? "Contribute to catal-commons" : "Make public";
+    $("public-name").value = `${from} (public)`;
+    $("public-name").disabled = false;
+    $("public-err").hidden = true;
+    $("public-ready").hidden = true;
+    $("public-steps").innerHTML = choices.length ? choices.map((c) => `<label class="gx-check"><input type="checkbox" data-step="${c.i}"${c.on ? " checked" : ""}>
+        <span><b>${esc(c.what)}:</b> ${esc(c.name)}<span class="gx-subtle">${esc(c.note)}</span></span></label>`).join("")
+      : `<p class="gx-subtle">This graph holds no source yet.</p>`;
+    const boxes = [...d.querySelectorAll("[data-step]")];
+    // a table alone cannot be contributed: catal-commons takes sources
+    const enough = new Set(choices.filter((c) => !contribute || c.what !== "Data file").map((c) => String(c.i)));
+    const sync = () => { go.disabled = !boxes.some((b) => b.checked && enough.has(b.dataset.step)); };
+    boxes.forEach((b) => (b.onchange = sync));
+    sync();
+    go.textContent = label;
+    go.onclick = async () => {
+      const steps = boxes.filter((b) => b.checked).map((b) => Number(b.dataset.step));
+      const title = $("public-name").value.trim() || `${from} (public)`;
+      go.disabled = true;
+      go.textContent = "Making the copy…";
+      $("public-err").hidden = true;
+      try {
+        const r = await make(steps, title);
+        const kept = `Made ${r.title}: public, ${r.records} records from ${steps.length} ${steps.length === 1 ? "source" : "sources"}; `;
+        env.status(kept + (r.restricted ? `${r.restricted} records keep their own non-public access, so it cannot be contributed as it is.`
+          : `${replaces ? "" : `${from} stays private. `}Download the copy to keep it; Contribute is on its card.`));
+        if (run !== publicRun) return;
+        if (!contribute || r.restricted || !d.open) { d.close(); return; }
+        boxes.forEach((b) => (b.disabled = true));
+        $("public-name").disabled = true;
+        $("public-ready").textContent = `The public copy is ready (${r.records} records). Contributing opens a pull request under your GitHub login, for a person to review.`;
+        $("public-ready").hidden = false;
+        go.textContent = "Contribute";
+        go.disabled = false;
+        go.onclick = () => { d.close(); env.contribute(r.entry); };
       } catch (e) {
+        if (run !== publicRun) { env.status(`No public copy of ${from} was made: ${e.message || e}`); return; }
         $("public-err").textContent = e.message || String(e);
         $("public-err").hidden = false;
-        $("public-go").textContent = "Make the public copy";
+        go.textContent = label;
         sync();
       }
     };
@@ -997,5 +967,5 @@ export function addSource(env) {
     await lab("rename", { gid: id, title });
     await refresh(l);
   }
-  return { open, take, makePublic, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, busyWith, rename, labs };
+  return { open, take, reopen, makePublic, publicDialog, restore: async () => { const n = await restore(); interrupted(); return n; }, download, remove, paperStep, dismissInterrupted, contributed, busyWith, rename, labs };
 }
