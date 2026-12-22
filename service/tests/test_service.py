@@ -1104,7 +1104,7 @@ def test_the_intake_refuses_anything_but_a_graph_under_incoming(tmp_path):
 
 
 def test_the_intake_takes_any_number_of_sources_each_file_up_to_githubs_limit(tmp_path):
-    """The five-file limit is Add a source's upload batch, not a limit on what is contributed: a pull request of many
+    """The five-file limit is Curate a source's upload batch, not a limit on what is contributed: a pull request of many
     sources is read whole, one file each, and a file may be as large as GitHub keeps one (100 MiB)."""
     from scaleweb import intake
     assert intake.MAX_BYTES == 100 * 2**20 and not hasattr(intake, "MAX_SOURCES")
@@ -1141,7 +1141,7 @@ def empty_commons(dest: Path) -> Path:
 
 def test_a_bundle_added_in_the_explorer_and_contributed_folds_into_an_empty_commons_in_one_pull_request(tmp_path, monkeypatch):
     """The commons seeded through the interface any reader has: a kg-bundle that ships its scale-catal document (scale
-    graph export --to kg-bundle --with-document) is added to a public private graph (Add a source, pagelab.bundle:
+    graph export --to kg-bundle --with-document) is merged into a public graph (pagelab.bundle:
     migrated up from the schema version it pins), contributed as one file per source (the worker's commons.contribution)
     in a pull request of more than 100 files (read page after page), and the intake folds every source into ONE fold
     pull request whose files make a commons that builds and validates, one part per source, each shared record once,
@@ -1179,7 +1179,7 @@ def test_a_bundle_added_in_the_explorer_and_contributed_folds_into_an_empty_comm
         run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=120)
         assert run.returncode == 0, run.stderr
         assert json.loads(run.stdout)["n"] == len(sub["nodes"])
-    # Add a source: a new private graph, access public, the bundle dropped
+    # a new graph, access public, the bundle merged into it
     base = tmp_path / "lab"
     made = pagelab.new(base, "seed", "lab:project/seed", "lab:org/seed", "public", "Methanol seed", repo=REPO)
     res = pagelab.bundle(base, "seed", "seed_v1.0.0.zip", text, (b / d["rights_file"]).read_text(encoding="utf-8"),

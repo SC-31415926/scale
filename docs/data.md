@@ -65,16 +65,17 @@ committed). A copy opened in the explorer, a browser tab or a chat is a working 
   typed table (`matrix.csv`, with its manifest) to plot with any tool; nothing is converted, so plot one unit and
   basis at a time.
 
-### In the graph explorer, with nothing to install: Add a source
+### In the graph explorer, with nothing to install: Curate a source
 
-[The graph explorer](https://trace-ai-org.github.io/scale/) has the same entry point as a page: **Add a source**
-(the toolbar) takes up to 5 files at once (a .zip counts as one), of any mix (dropped or chosen), and adds them all to one
-**private graph** in your browser, so that a topic is read together, by the code of `scale add-source` (`tools/pagelab.py`,
+[The graph explorer](https://trace-ai-org.github.io/scale/) has the same entry point as a page: **Curate a source**
+(the toolbar) takes up to 5 files at once, `.pdf`, `.csv`, `.xlsx` or `.txt`, papers and tables in any mix (dropped or
+chosen), and adds them all to one graph in your browser, a new one unless you pick another, so that a topic is read
+together, by the code of `scale add-source` (`tools/pagelab.py`,
 run in Pyodide by `site/worker.js`). What each file is, the Python router says (`addsource.detect`), so the page and
-the command line agree. The batch is a list, each source with its kind (paper, table, graph) and its state (waiting,
-curating, added, failed, skipped, needs your key), each removable before it runs; past 10, the
-first 10 are kept and the others named. When it runs, the private graph (a new one or one you choose) is made once;
-graphs and bundles merge first, with no question; then each paper is curated with your key, one after another ("paper 2 of 4"). One file's failure is that
+the command line agree. The batch is a list, each source with its kind (paper, table) and its state (waiting,
+needs your confirmation, curating, added, failed, skipped, needs your key), each removable before it runs; past 5, the
+first 5 are kept and the others named, and a file of another kind is left out with the reason. When it runs, each table
+is confirmed in turn, then each paper is curated with your key, one after another ("paper 2 of 4"). One file's failure is that
 file's; without a key the papers wait for one and the rest goes in. The batch ends with one summary: what each source
 added (records, results), what was skipped or failed and why, Explore and Analyze. A reload in the
 middle of a batch keeps what was added and names the files that were not. A new graph is named by the paper's own
@@ -83,12 +84,12 @@ one read from the title page as it is curated ("and N more" for a batch); a titl
 
 | the source | what the page does |
 |---|---|
-| a table (CSV, `.xlsx`) | not taken: the page names the command that adds it, with the same mappings and checks (`scale add-source FILE --into graph.json`) |
-| a publication (PDF, text) | hands it to the in-browser curation (your own API key, the lawful-access statement); the curated graph can then be added to a private graph (*Add to a private graph*), its PDF never kept, so that a table added on the command line can link to it (`--from-source`) |
-| a graph (`.json`), a bundle (`.zip`) | opens it, as **Open a graph or bundle** does; a graph can instead be merged into a private graph (`--merge`: refused on a conflict or a newer schema version, moved up from an older one), and so can the scale-catal document a bundle ships (every `scale graph export --to kg-bundle` ships it, [kg-bundle-format.md](kg-bundle-format.md)); a bundle made without one, by an earlier export, is only opened |
+| a table (`.csv`, `.xlsx`) | matches it to the built-in mappings and shows how each column is read, for you to confirm; nothing is added before a dry run says it is ready, and every value is checked against its cell |
+| a publication (`.pdf`, `.txt`) | curates it in the browser (your own API key, the lawful-access statement), its PDF never kept |
+| a graph (`.json`), a bundle or a private graph's download (`.zip`) | not a source: **Open a graph or bundle**, in the Graphs panel, opens it (a private graph's download as the graph it was). Merging a graph file into another is the command line's (`scale add-source FILE --into graph.json --merge`) |
 
-A new private graph is made by `scale data new` with the project, your lab and who may read it (access `institution`,
-your lab only, unless you choose: never public by default). The explorer shows two facts of each graph, never mixed.
+A new graph is made by `scale data new`, Private (access `institution`) unless you choose Public; the project and lab the
+schema asks for are placeholders, which Contribute leaves out. The explorer shows two facts of each graph, never mixed.
 Its **origin**, where it comes from, is the badge beside its title in the list:
 
 | origin | what it is |
@@ -97,7 +98,7 @@ Its **origin**, where it comes from, is the badge beside its title in the list:
 | Example | an example graph the site ships (the other `graphs/`, `examples/`, the domain's synthetic fixtures, which say so) |
 | Local | a graph made or opened in this browser: a source you added, a paper you curated, a file you opened |
 
-Its **visibility**, who may read it, is its details' Visibility (and the Add a source picker, `Title (Local · Private)`),
+Its **visibility**, who may read it, is its details' Visibility (and the Curate a source picker, `Title (Local · Private)`),
 read from its document whatever its origin: the strictest access of its header and records, as the egress gate reads it.
 
 | visibility | access |
@@ -108,19 +109,23 @@ read from its document whatever its origin: the strictest access of its header a
 | Private | `institution`, or `embargoed` until its date (then the access after the embargo); a graph with no access stated |
 | Private (unverified) | the page cannot read the graph's access, so it is treated as Private |
 
-Only a Local graph whose visibility is Public has Contribute. **Unsaved** is a state shown beside the origin, not an
-origin. **Private**: everything runs in the browser and nothing is uploaded; a
-private graph is never contributed (it has no Contribute button); a model reads something only with your own key and
-after the egress gate's approval ([private-data.md](private-data.md#egress-what-a-model-may-receive)). The optional
+Every Local graph has **Contribute**, a pull request to catal-commons under your GitHub login. A Public one goes as it is.
+A Private one is never sent itself: you tick the sources that may be public, a public copy is made of them, and the copy
+is contributed. A graph opened from a file is copied whole, and the copy takes its place in the list; a record that states its own non-public access, or an embargo
+in force, stops it. catal-commons takes sources, so a graph of data tables alone is not taken: curate their paper into it. A bundle drawn a part at a time, or shipping no scale-catal document, has no Contribute.
+**Private**: everything runs in the browser and nothing is uploaded; a model reads something only with your own key:
+a question you ask about it is sent without a further approval; a paper's curation into it and the model help below ask
+first ([private-data.md](private-data.md#egress-what-a-model-may-receive)). The optional
 model help for a table's columns not read is off until you click it, and sends only those columns' headers and three
 sample values each; its suggestions are only suggestions, which you choose in the table.
 
 **Do not lose the work.** A private graph lives in the tab and in a working copy in the browser's storage
-(IndexedDB), which a reload restores; a browser can clear that storage, so the page shows **Unsaved** on the graph
-and above the list until you download it, asks before the tab closes, and prompts for **Download** after every
+(IndexedDB), which a reload restores; a browser can clear that storage, so the page asks before the tab closes
+until you download it, and prompts for **Download** after every
 addition. The pencil on its card renames it: the graph's title and the `--title` of its manifest's `scale data new`
 (`pagelab.rename`), so the download carries the new name and its commands still rebuild it byte for byte; its id and
 records stay. A graph you opened or the service curated for you is renamed in the list only, its file unchanged. The
+bin left of the pencil deletes a graph you made or curated from this browser, after asking; a download stays. The
 download is one zip, the durable copy:
 
 ```text

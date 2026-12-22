@@ -186,7 +186,7 @@ class Texts {
 
 // The scale-catal document a bundle ships beside its graph (`scale graph export --to kg-bundle --with-document`:
 // bundle.json's scale_document names scale/graph.json and the rights of the sources it quotes), the lossless original
-// that Add a source merges into a private graph: { text, rights, manifest, name } with its sha256 checked, or null when
+// that Open a graph or bundle opens: { text, rights, manifest, name } with its sha256 checked, or null when
 // the bundle ships none (its own graph is a display form, values converted to the format's units, and is not merged).
 export async function readBundleDocument(file) {
   const files = await unzip(file);

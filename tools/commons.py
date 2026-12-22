@@ -172,9 +172,18 @@ def contribution(doc: dict, registry: dict[str, str] | None = None, today: str |
     domain or CC BY, :func:`licence_check`; ``registry`` maps each DOI to Crossref's answer, which the page asked for),
     and the Source then states that licence (``licence``), which the commons intake reads again before folding it in;
     otherwise every quote withheld (kept as sha256 and length). Returns {files: [{slug, doc, withheld, kept, licence |
-    why}], left_out, unidentified}."""
+    why}], left_out, unidentified}. The project and institutions a stewardship names, the header's or a record's, are
+    the contributor's own and are left out: only the access is sent."""
     today = today or _dt.date.today().isoformat()
-    split = contribution_files(doc)
+    head = doc.get("graph") or {}
+    st = head.get("stewardship") if isinstance(head.get("stewardship"), dict) else {}
+    theirs = {st.get("project"), *(st.get("contributed_by") or [])} - {None}
+    if theirs:
+        head = {**head, "stewardship": {k: v for k, v in st.items() if k not in ("project", "contributed_by")}}
+    split = contribution_files({**doc, "graph": head})
+    for f in split["files"]:
+        f["doc"] = {**f["doc"], "nodes": [_unstewarded(n) for n in f["doc"]["nodes"] if n["id"] not in theirs],
+                    "links": [_unstewarded(e) for e in f["doc"]["links"] if not {e["source"], e["target"]} & theirs]}
     files = []
     for f in split["files"]:
         src = sources_of(f["doc"])[0]

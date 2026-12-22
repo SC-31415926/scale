@@ -31,6 +31,6 @@ and reopens it.
 
 **Seeding from a bundle.** A curated graph exported with its scale-catal document (`scale graph export G --to
 kg-bundle --public --with-document`, [docs/kg-bundle-format.md](../../../docs/kg-bundle-format.md)) goes the same
-way: *Add a source*, a new local graph with access Public, drop the bundle's zip, then *Contribute*. The quotes of its
+way: *Open a graph or bundle*, choose the bundle's zip, then *Contribute* on its card. The quotes of its
 public-domain or openly licensed sources are withheld here too, since nobody verified their licences; a person who
 records a source's rights in `rights.yaml` restores them with `scale evidence rehydrate`.

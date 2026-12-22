@@ -7,6 +7,5 @@ skills and the spec document of every schema version, with its digest
 ([governance/release-process.md](../governance/release-process.md)). Nothing inside a release is edited
 afterwards; `scale release verify` checks the digests.
 
-No release has been built yet. The first will be **v0.1.0**, binding schema version 0.1.0 (the science
-kernel and the catalysis domain together; its spec digest is in the [README](../README.md#schema-versions)
-and the [CHANGELOG](../CHANGELOG.md)).
+The latest is **v0.5.0** (schema 0.8.4); v0.1.0 (schema 0.1.0) was the first. The spec digest of every schema version
+is in the [README](../README.md#schema-versions), the changes in the [CHANGELOG](../CHANGELOG.md).

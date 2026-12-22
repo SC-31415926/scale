@@ -251,7 +251,8 @@ a test) need the skill's procedure.
   slower and costlier, and is for discovery, exhaustive lists and proposals. Its tools are the page's own and, when the
   worker's toolkit holds one, its graph computation tool (`scale_graph_compute`, offered as `graph_compute`): the page
   asks the worker which tools it holds, so Deep picks it up once it is there.
-- The egress gate runs before every request to the provider, at every depth. The rest of this section is about
+- The egress gate runs before every request to the provider, at every depth; it passes a graph made in the
+  explorer ([private-data.md](private-data.md#egress-what-a-model-may-receive)). The rest of this section is about
   Deep.
 - The prompt is the query-graph skill without the proposal procedure (`data/query-graph.md`, built by `scale site
   build`); a question that asks how to make a material or run a test fetches the procedure through the

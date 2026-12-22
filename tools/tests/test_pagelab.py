@@ -280,7 +280,7 @@ def test_a_file_that_did_not_go_in_leaves_the_private_graph(tmp_path):
 
 
 def test_a_bundles_document_of_an_older_schema_merges_moved_up_and_a_newer_one_is_refused(tmp_path, monkeypatch):
-    """Add a source merges the scale-catal document a kg-bundle ships (pagelab.bundle): one pinning an older schema
+    """pagelab.bundle merges the scale-catal document a kg-bundle ships into a private graph: one pinning an older schema
     version is moved up to the private graph's (as scale graph migrate moves it), kept byte for byte under sources/
     with its rights, and the download rebuilds it on the command line; one pinning a newer version is refused, nothing
     of it kept."""
@@ -342,6 +342,16 @@ def test_a_public_copy_is_made_anew_with_the_sources_the_reader_chose(tmp_path, 
     # the original is untouched; still private
     assert pagelab.files(base, "mine") == before
     assert load_doc(base / "mine/graph.json")["graph"]["stewardship"]["access"] == "institution"
+    # a paper curated into the private graph took its stewardship, as the explorer curates it: public in the copy
+    st = load_doc(base / "mine/graph.json")["graph"]["stewardship"]
+    txt.write_text(txt.read_text().replace("nickel", "cobalt"))
+    curate.start(tmp_path / "bound", text=txt, repo=REPO, stewardship=dict(st))
+    bound = load_doc(tmp_path / "bound/graph.json" if (tmp_path / "bound/graph.json").is_file() else next((tmp_path / "bound").glob("*.graph.json")))
+    pagelab.new(base, "own", PROJECT, LAB, "institution", "Bound", repo=REPO)
+    assert pagelab.publication(base, "own", "paper", bound, (tmp_path / "bound/rights.yaml").read_text(), {}, repo=REPO)["status"] == "merged"
+    assert pagelab.public_copy(base, "own", "own-public", [1], repo=REPO)["restricted"] == 0
+    assert load_doc(base / "own/graph.json")["graph"]["stewardship"]["access"] == "institution"
+    assert _rebuild(tmp_path, base, "own-public", monkeypatch) == (base / "own-public/graph.json").read_bytes()
     # the table too, when the reader chooses it
     both = pagelab.public_copy(base, "mine", "mine-all", [1, 2], title="Everything", repo=REPO)
     assert both["title"] == "Everything" and any(n["label"] == "Dataset" for n in load_doc(base / "mine-all/graph.json")["nodes"])

@@ -414,6 +414,13 @@ def test_the_explorer_keeps_quotes_of_a_source_crossref_records_under_cc_by_and_
         return json.dumps({"message": {"DOI": doi.upper(), "license": [{"URL": url, "content-version": version}]}})
     cc_by = "https://creativecommons.org/licenses/by/4.0/"
     out = commons.contribution(doc, {"10.9999/a.1": answer(cc_by)}, today="2026-12-21")["files"][0]
+    # the contributor's project and lab stay with them: neither their ids nor their records are sent
+    kept = json.loads(json.dumps(doc))
+    kept["graph"]["stewardship"] = {"access": "public", "project": "lab:project/secret", "contributed_by": ["lab:org/secret"]}
+    kept["nodes"] += [{"id": "lab:project/secret", "label": "Project", "props": {"name": "secret"}}]
+    kept["nodes"][0].setdefault("props", {})["stewardship"] = {"access": "public", "project": "lab:project/secret"}
+    sent = commons.contribution(kept, {"10.9999/a.1": answer(cc_by)}, today="2026-12-21")["files"][0]
+    assert "secret" not in json.dumps(sent["doc"]) and sent["doc"]["graph"]["stewardship"] == {"access": "public"}
     assert out["licence"] == cc_by and out["kept"] == quotes > 0 and out["withheld"] == 0 and "why" not in out
     src = commons.sources_of(out["doc"])[0]
     assert src["props"]["licence"] == cc_by and rights.claimed_rights(src)["class"] == "open"
