@@ -1355,3 +1355,9 @@ def test_the_answer_card_lies_over_the_graphs_panel_and_widens_from_its_right_ed
     resize = js[js.index("(function cardResize()"):js.index("async function search(")]
     assert '"--card-w"' in resize and 'KEY = "gx-card-w"' in resize and resize.count("try {") >= 3
     assert 'addEventListener("dblclick"' in resize
+
+
+def test_a_primary_button_keeps_its_colour_under_the_pointer():
+    """Its label is white: the pale background .gx-btn takes on hover would hide it."""
+    css = (REPO / "site/explorer.css").read_text(encoding="utf-8")
+    assert css.index(".gx-btn:hover {") < css.index("\n.gx-btn-primary:hover { background: var(--link-ink);")

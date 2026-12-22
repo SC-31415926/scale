@@ -922,11 +922,13 @@ export function addSource(env) {
     boxes.forEach((b) => (b.onchange = sync));
     sync();
     go.textContent = label;
+    go.removeAttribute("aria-busy");
     go.onclick = async () => {
       const steps = boxes.filter((b) => b.checked).map((b) => Number(b.dataset.step));
       const title = $("public-name").value.trim() || `${from} (public)`;
       go.disabled = true;
       go.textContent = "Making the copy…";
+      go.setAttribute("aria-busy", "true");      // working: it keeps its colour
       $("public-err").hidden = true;
       try {
         const r = await make(steps, title);
@@ -940,6 +942,7 @@ export function addSource(env) {
         $("public-ready").textContent = `The public copy is ready (${r.records} records). Contributing opens a pull request under your GitHub login, for a person to review.`;
         $("public-ready").hidden = false;
         go.textContent = "Contribute";
+        go.removeAttribute("aria-busy");
         go.disabled = false;
         go.onclick = () => { d.close(); env.contribute(r.entry); };
       } catch (e) {
@@ -947,6 +950,7 @@ export function addSource(env) {
         $("public-err").textContent = e.message || String(e);
         $("public-err").hidden = false;
         go.textContent = label;
+        go.removeAttribute("aria-busy");
         sync();
       }
     };
