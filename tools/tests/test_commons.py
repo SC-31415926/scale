@@ -190,8 +190,8 @@ def test_a_credited_contribution_joins_the_ledger_and_the_leaderboard_ranks_it(t
     for name, doi, who, day in (("a", "10.9999/a.1", "Ada", "2026-10-20"), ("b", "10.9999/b.2", "bob", "2026-10-21"),
                                 ("c", "10.9999/c.3", "ada", "2026-10-25")):
         w, g, sid = one_source(tmp_path, name, doi=doi, title=f"Copper catalysts for methanol synthesis, part {name}")
-        res = commons.contribute(load_doc(g), folder, rights.load_rights(w / "rights.yaml")[sid], REPO,
-                                 contributor=who, on=day)
+        entry = {"class": "in_copyright", "licence": "not verified", "basis": "a subscription journal"}
+        res = commons.contribute(load_doc(g), folder, entry, REPO, contributor=who, on=day)
         assert "contributors.yaml" in res["files"]
         commons.write(res, folder)
     rows = commons.contributions(folder)
@@ -211,6 +211,16 @@ def test_a_credited_contribution_joins_the_ledger_and_the_leaderboard_ranks_it(t
     assert commons._names(folder, "no-such-part") == {"title": "no-such-part"}
     most = {k: max(b[k] for b in board) for k in commons.KEYS}
     assert board[0]["score"] == commons.score(board[0], most) and all(0 <= b["score"] <= 1 for b in board)
+    held = load_yaml(folder / "rights.yaml")                    # an open access source is credited, never counted
+    bob = next(s for s in held["sources"] if s.endswith("/10.9999-b.2"))
+    for free in ({"class": "open", "licence": "CC BY 4.0"}, {"class": "public_domain", "licence": "a US patent"},
+                 {"class": "in_copyright", "licence": "https://creativecommons.org/licenses/by-nc-nd/4.0"},
+                 {"class": "in_copyright", "licence": "not verified", "basis": "not verified (Crossref records "
+                  "https://creativecommons.org/licenses/by-nc/4.0 for its published text, not the public domain or CC BY)"}):
+        text = (folder / "rights.yaml").read_text()
+        (folder / "rights.yaml").write_text(dump_yaml({**held, "sources": {**held["sources"], bob: {"basis": "test", **free}}}))
+        assert [b["github"] for b in commons.leaderboard(folder)] == ["Ada"] and len(commons.contributions(folder)) == 3
+        (folder / "rights.yaml").write_text(text)
     ledger = folder / "contributors.yaml"                       # one rich paper outranks two thin ones
     data = load_yaml(ledger)
     data["contributions"][1].update(records=10000, links=10000, props=100000)

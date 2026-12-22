@@ -98,6 +98,8 @@ When a job is done, the page offers **Contribute to the commons**:
   weights are fixed and equal, so that no one count outweighs the others by its size alone. Ties are ranked by
   login. There are no levels or titles, and the number of sources is not counted: one rich source can outweigh
   several thin ones.
+- **Only sources that are not free to read count.** One that is open access (any Creative Commons licence) or in the
+  public domain, by `graphs/catal-commons/rights.yaml`, joins the commons but is neither counted nor listed.
 - Each row shows the contributor's nodes, rels and props and the score, with a bar of the score's three parts; it
   opens their sources. Boards: all time and the last 90 days. The service still counts, for signed-in people, which
   sources answered their questions ([`scaleweb/usage.py`](scaleweb/usage.py), only a keyed digest of the login and

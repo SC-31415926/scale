@@ -8,10 +8,11 @@ limits:
   source_chars: 0
 sources:
   scale:commons/source/10.1002-ange.19270400603:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1927 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 6747
   scale:commons/source/10.1002-jctb.5000501602:
     class: in_copyright
     licence: not verified
@@ -38,55 +39,65 @@ sources:
     basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
       so it is taken as in copyright
   scale:commons/source/10.1021-ie50219a021:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1928 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 32501
   scale:commons/source/10.1021-ie50220a011:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1928 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 35608
   scale:commons/source/10.1021-ie50225a025:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1928 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 37707
   scale:commons/source/10.1021-ie50226a034:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1928 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 32323
   scale:commons/source/10.1021-ie50226a035:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1928 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 19337
   scale:commons/source/10.1021-ie50228a016:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1928 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 23528
   scale:commons/source/10.1021-ie50230a003:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1929 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 17418
   scale:commons/source/10.1021-ie50232a005:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1929 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 23514
   scale:commons/source/10.1021-ie50242a022:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1930 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 10925
   scale:commons/source/10.1021-ie50250a009:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1930 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 22824
   scale:commons/source/10.1021-ie50302a005:
     class: in_copyright
     licence: not verified
@@ -98,10 +109,11 @@ sources:
     basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
       so it is taken as in copyright
   scale:commons/source/10.1021-j150293a009:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1928 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 12363
   scale:commons/source/10.1021-ja01228a032:
     class: in_copyright
     licence: not verified
@@ -118,15 +130,17 @@ sources:
     basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
       so it is taken as in copyright
   scale:commons/source/10.1021-ja01376a015:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1929 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 28988
   scale:commons/source/10.1021-ja01409a015:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1927 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 20692
   scale:commons/source/10.1021-ja01629a058:
     class: in_copyright
     licence: not verified
@@ -138,15 +152,17 @@ sources:
     basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
       so it is taken as in copyright
   scale:commons/source/10.1098-rspa.1923.0036:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1923 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 22179
   scale:commons/source/10.1098-rspa.1928.0155:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'first published 1928 (<1931: PD in US) (caveat: US-only basis; may remain in copyright elsewhere
+      (author life+70))'
+    text_chars: 31956
   scale:commons/source/10.1149-1.3498287:
     class: in_copyright
     licence: not verified
@@ -338,207 +354,208 @@ sources:
     basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
       so it is taken as in copyright
   scale:commons/source/pl9584b1:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: public domain
+    basis: 'PL patent published 1928 (<1931: PD in US); official document (caveat: PD outside US depends
+      on national law (PL: official documents excluded from copyright, Art. 4 Polish Copyright Act))'
+    text_chars: 6370
   scale:commons/source/us1558559a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 10706
   scale:commons/source/us1569775a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 5978
   scale:commons/source/us1608643a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 10143
   scale:commons/source/us1609593a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 10162
   scale:commons/source/us1625924a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 16266
   scale:commons/source/us1625925a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 17794
   scale:commons/source/us1625926a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 12879
   scale:commons/source/us1625927a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 10961
   scale:commons/source/us1625928a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 10611
   scale:commons/source/us1625929a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 14341
   scale:commons/source/us1681751a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 16467
   scale:commons/source/us1681752a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 16492
   scale:commons/source/us1681753a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 11430
   scale:commons/source/us1695447a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 14880
   scale:commons/source/us1707331a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 16877
   scale:commons/source/us1738971a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 15047
   scale:commons/source/us1738989a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 10891
   scale:commons/source/us1746781a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 31317
   scale:commons/source/us1754371a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 12932
   scale:commons/source/us1774432a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO); pre-1931 also PD by date
+    text_chars: 7758
   scale:commons/source/us1797569a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 17154
   scale:commons/source/us1815677a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 8474
   scale:commons/source/us1836085a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 14478
   scale:commons/source/us1844129a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 14837
   scale:commons/source/us1844857a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 15232
   scale:commons/source/us1868096a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 12736
   scale:commons/source/us1875714a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 23051
   scale:commons/source/us1875722a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 8603
   scale:commons/source/us1878390a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 6117
   scale:commons/source/us1908696a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 11500
   scale:commons/source/us1921776a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 24033
   scale:commons/source/us1939708a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 13313
   scale:commons/source/us1996101a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 14614
   scale:commons/source/us2014883a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 9714
   scale:commons/source/us2061470a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 14084
   scale:commons/source/us2281228a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 32426
   scale:commons/source/us2904575a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 35560
   scale:commons/source/us2964551a:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: public_domain
+    licence: US patent; not subject to copyright
+    basis: US patent (text not subject to copyright, USPTO)
+    text_chars: 26159
   scale:commons/source/10.1038-s41467-022-29926-w:
     class: open
     licence: https://creativecommons.org/licenses/by/4.0; https://creativecommons.org/licenses/by/4.0
     basis: licences recorded with the DOI (10.1038/s41467-022-29926-w)
     text_chars: 72996
   scale:commons/source/pillai-et-al-2023-interpretable-design-of-ir-free-trimetalli:
-    class: in_copyright
-    licence: not verified
-    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
-      so it is taken as in copyright
+    class: open
+    licence: https://creativecommons.org/licenses/by/4.0
+    basis: the licence Crossref records with the DOI (10.1038/s41467-023-36322-5) for the published text,
+      read on 2026-12-21

@@ -333,6 +333,9 @@ SCORING = {
     "score": "⅓ × nodes / most nodes + ⅓ × rels / most rels + ⅓ × props / most props, between 0 and 1: each count "
              "is a contributor's total over their merged contributions, divided by the largest total of that count on "
              "the board (all time, or the last 90 days); ties are ranked by GitHub login",
+    "counted": "sources that are not free to read: one that is open access (any Creative Commons licence) or in the "
+               "public domain (a patent, an old text) joins the commons but is not counted or listed here "
+               "(rights.yaml says which is which)",
     "nodes": "the records a contribution adds under its own source (its part of the commons, sources/<slug>.json)",
     "rels": "the links between records that part adds",
     "props": "the properties its records and links carry, as the explorer counts them",
@@ -383,14 +386,26 @@ def _counts(folder: Path, c: dict) -> tuple[int, int, int]:
     return nodes, rels, props_count(doc.get("nodes") or [], doc.get("links") or [])
 
 
+def _open_sources(folder: Path) -> set[str]:
+    """The slugs of the folder's sources that are open access or in the public domain, by its ``rights.yaml``."""
+    p = folder / rights.RIGHTS_FILE
+    entries = rights.load_rights(p) if p.is_file() else {}
+    return {sid.rsplit("/", 1)[-1] for sid, e in entries.items() if rights.openly_available(e)}
+
+
 def leaderboard(folder: str | Path, since: str | None = None) -> list[dict]:
     """The contributors scored by ``WEIGHTS`` (0 to 1, each count scaled by the board's largest total of it) and
     ranked by score, then by login:
     ``[{rank, github, score, nodes, rels, props, first, last, contributions: [{source, title, ref, url, added,
-    nodes, rels, props, score}]}]`` (``ref`` and ``url`` when the source has a DOI or a web address). ``since`` (a day) keeps only the contributions merged from that day on (the recent board)."""
+    nodes, rels, props, score}]}]`` (``ref`` and ``url`` when the source has a DOI or a web address). A source that is open access or
+    in the public domain is not counted, and a contributor of only such sources is not on the board
+    (``rights.openly_available``). ``since`` (a day) keeps only the contributions merged from that day on (the recent board)."""
     folder = Path(folder)
     by: dict[str, dict] = {}
+    free = _open_sources(folder)
     for c in contributions(folder):
+        if str(c["source"]) in free:
+            continue
         if since and str(c["added"]) < since:
             continue
         g = by.setdefault(str(c["github"]).lower(), {"github": str(c["github"]), "score": 0, "nodes": 0, "rels": 0,

@@ -621,7 +621,11 @@ def test_the_site_publishes_the_leaderboard_with_how_it_scores(built):
                for r in board["contributors"])                   # no level, no count of sources
     # each contribution is named by its paper's title, with its DOI (or patent) as a link, never by its file's slug
     rows = [c for r in board["contributors"] for c in r["contributions"]]
-    pillai = next(c for c in rows if c["source"].startswith("pillai-et-al-2023"))
+    from scale import commons, rights
+    folder = REPO / "graphs/catal-commons"
+    pillai = commons._names(folder, "pillai-et-al-2023-interpretable-design-of-ir-free-trimetalli")
+    held = {s.rsplit("/", 1)[-1]: e for s, e in rights.load_rights(folder / "rights.yaml").items()}
+    assert rows and not any(rights.openly_available(held[c["source"]]) for c in rows)   # open access is not counted
     assert pillai["title"].startswith("Interpretable design of Ir-free trimetallic") and pillai["url"] == "https://doi.org/10.1038/s41467-023-36322-5"
     assert all(c["title"] != c["source"] and "&hellip;" not in c["title"] for c in rows)
     assert all(c["url"].startswith("https://") and c["ref"] for c in rows if "url" in c)

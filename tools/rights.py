@@ -505,6 +505,17 @@ def commons_rights(entry: dict) -> dict:
                      "it is taken as in copyright there"}
 
 
+def openly_available(entry: dict | None) -> bool:
+    """Whether anyone may read the source freely: it is in the public domain or openly licensed, by its class or by a
+    Creative Commons licence of its published text that catal-commons cannot keep quotes under (CC BY-NC-ND), which its
+    licence names or its basis says Crossref records. A source without an entry, or whose licence is not known, is not."""
+    e = entry or {}
+    if e.get("class") in ("public_domain", "open"):
+        return True
+    return any(CREATIVE_COMMONS.search(p) and not MANUSCRIPT.search(p) for p in _parts(e.get("licence"))) or bool(
+        re.search(r"Crossref records \S*creativecommons\.org/", str(e.get("basis") or "")))
+
+
 def doi_of(src: dict) -> str | None:
     """A Source record's DOI (``doi``, or ``identifiers.doi``), lower-cased; None when it names none."""
     p = src.get("props") or {}

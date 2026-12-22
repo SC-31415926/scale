@@ -209,7 +209,7 @@ def intake(pr_number: int, repo_name: str, read_token: str, bot_token: str = "",
         for path, doc in graphs:
             licence = commons.licence_check(commons.sources_of(doc)[0], registry, today)
             try:
-                res = commons.contribute(doc, d, licence["rights"] or dict(RIGHTS), repo_root, contributor=author,
+                res = commons.contribute(doc, d, licence["rights"] or {**RIGHTS, "basis": f"{RIGHTS['basis']} ({licence['why']})"}, repo_root, contributor=author,
                                          on=today)
             except ScaleError as e:
                 lines.append(f"- `{path}`: not folded: {e}")

@@ -316,7 +316,7 @@ function boardRow(r) {
 function drawBoard() {
   const rows = boardData[boardTab] || [];
   if (!rows.length) {
-    $("board").innerHTML = `<p class="gx-muted">${boardTab === "recent" ? "Nothing merged in the last 90 days yet." : "No contributions are merged yet: the first source you contribute puts you at the top."}</p>`;
+    $("board").innerHTML = `<p class="gx-muted">${boardTab === "recent" ? "Nothing that counts here was merged in the last 90 days." : "No source that counts here is merged yet: the first one you contribute that is not open access puts you at the top."}</p>`;
     return;
   }
   const top = rows.slice(0, BOARD_TOP);
