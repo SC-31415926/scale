@@ -37,7 +37,8 @@ with its source, its reported unit, a short verbatim quote and its uncertainty, 
 2. **Explore it.** The right panel filters by node label and relationship type. Click a node to see its properties,
    its evidence and its neighbours; double-click it to expand its neighbourhood.
 3. **Ask.** Without an API key, the search bar lists the evidence that matches. For answers in words, click **Set an
-   API key**, choose Anthropic, OpenAI or OpenRouter, and paste your key. Keys stay in your browser and go only to their
+   API key**, choose a provider (Anthropic, OpenAI, OpenRouter, Google Gemini, Mistral, or **Other** for any
+   OpenAI-compatible service, such as your university's: give its address), and paste your key. Keys stay in your browser and go only to their
    provider; use one with a low spend limit. The model writes a query plan, the plan runs in your browser, and the model
    writes the answer from the rows it returned, checked by code. The **answer depth** slider sets how much it tries:
    **Fast** (the default), **Thorough** or **Deep** ([docs/answering.md](docs/answering.md)).
