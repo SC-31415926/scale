@@ -629,3 +629,7 @@ button.gx-add-graph { width: 100%; font: inherit; color: inherit; cursor: pointe
 .gx-public-name { display: flex; flex-direction: column; gap: 4px; }
 .gx-public-name input { width: 100%; box-sizing: border-box; }
 .gx-add-hint { margin: 6px 0 0; }
+.gx-keep-list { margin: 10px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
+.gx-keep-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.gx-keep-list small { flex: none; color: var(--green); }
+.gx-keep-list label { flex: none; cursor: pointer; }
