@@ -56,9 +56,16 @@ def test_the_model_may_fill_what_identifies_the_source_but_never_change_it(tmp_p
     before = next(r for r in ct.call("get_records", {"ids": [sid]}))
     ct.call("upsert", {"nodes": [{"id": sid, "label": "Source", "props": {
         "doi": "https://doi.org/10.9999/ABC", "title": "Copper as the active phase", "year": 2026, "kind": "patent",
-        "origin": "invented", "venue": "J. Invented Catal."}}]})
+        "origin": "invented", "venue": "J. Invented Catal.", "authors": ["A. Curie"], "publisher": "Nobody"}}]})
     p = next(r for r in ct.call("get_records", {"ids": [sid]}))["props"]
     assert (p["doi"], p["title"], p["year"], p["venue"]) == ("10.9999/abc", "Copper as the active phase", 2026, "J. Invented Catal.")
+    assert "authors" not in p and "publisher" not in p          # the schema declares neither: the check would fail
+    assert ct.call("check", {})["errors"] == []
+    from scale import pgraph
+    from conftest import REPO
+    declared = pgraph.load_spec(pgraph.spec_for(REPO, None, None, None))
+    allowed = {*declared["nodes"]["Source"]["properties"], *declared["common"]["node"]["properties"]}
+    assert set(ct.SOURCE_FILLABLE) <= allowed
     assert p["kind"] == before["props"]["kind"] and p["origin"] == before["props"]["origin"]
     ct.call("upsert", {"nodes": [{"id": sid, "label": "Source", "props": {"doi": "10.1000/other", "year": 1999, "title": "Other"}}]})
     p = next(r for r in ct.call("get_records", {"ids": [sid]}))["props"]
