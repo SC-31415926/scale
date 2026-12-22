@@ -180,7 +180,7 @@ def _identity_line(meta: dict, src: str) -> str:
         return ""
     return (f"The Source record `{src}` lacks its {', '.join(missing)}: read them from the title page (the DOI is "
             "usually printed in its header or footer) and add them to the Source with `upsert` (props `doi`, `title`, "
-            "`year`, and `venue` and `authors` where printed), so that the source is recognized when it is "
+            "`year`, and `venue` where printed), so that the source is recognized when it is "
             "contributed again. Leave a field out rather than guess it.\n\n")
 
 

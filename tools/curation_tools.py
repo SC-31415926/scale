@@ -161,8 +161,9 @@ class CurationTools:
         return filled
 
     #: what the model may add to the Source record: what identifies the source (tools/commons.py matches a source by its
-    #: DOI, identifiers, file digest, or title with year) and where it was published
-    SOURCE_FILLABLE = ("doi", "title", "name", "year", "venue", "authors", "identifiers", "published_on", "publisher")
+    #: DOI, identifiers, file digest, or title with year) and where it was published; only what the schema declares on a
+    #: Source (it declares no authors or publisher there: they are AUTHORED_BY links), or the check would refuse the graph
+    SOURCE_FILLABLE = ("doi", "title", "name", "year", "venue", "identifiers", "published_on")
 
     def _source(self, doc: dict, r: dict) -> dict:
         """An upsert of the Source: its props merged into the record kept, and only the fields of SOURCE_FILLABLE; a
