@@ -550,6 +550,23 @@ let curating = false, finishNow = false, commonsVersion = "";   // the schema ca
 const CARRY_ON = "The curation is not finished. Go on with the tools: read the pages not read yet, write what the source reports with upsert, run check, and call done when it is complete.";
 // Whether a curation recorded anything: the source, its steward and its project are there before the model starts.
 const curatedAny = (doc) => doc.nodes.some((n) => !["Source", "Institution", "Project"].includes(n.label));
+// What a curation needs of a model, and what to do when one is not up to it. An error the reader can mend by choosing
+// another model (modelFault) says which, and the Curate dialog then offers to change it; a refused key, a rate limit
+// or a service that cannot be reached is not the model's fault and says nothing of the kind.
+const NEEDS = "a large context window (200,000 tokens or more) and tool calling";
+function betterModel() {
+  const p = PROVIDERS[ownProvider] || {};
+  if (p.small?.test(ownModel)) return `On ${p.name}, use ${p.model}.`;
+  return ownProvider === "anthropic" ? "Try again, or choose Claude Opus." : `Try again, or choose a model with ${NEEDS}.`;
+}
+const modelFault = (why) => Object.assign(new Error(`${why} ${betterModel()}`), { changeModel: true });
+// Said before a paper is curated: a warning for a model known to read too little at once, a reminder for one not known.
+function modelNote() {
+  const p = PROVIDERS[ownProvider] || {};
+  if (!ownKey || ownProvider === "anthropic" || ownModel === p.model && !p.small?.test(ownModel)) return null;
+  return p.small?.test(ownModel) ? { warn: true, text: `${ownModel} may stop before it finishes a paper: it reads little at once. ${betterModel()}` }
+    : { warn: false, text: `Curating a paper needs a model with ${NEEDS}. If ${ownModel} is smaller, it may stop before it finishes.` };
+}
 const FINISH_UP = "The reader asked you to finish now. Write no more new records: run check, fix what it reports, then call done "
   + "saying what was curated and what was left out.";
 // Where a curation is, and about how long it has left. Four stages; the model's stage advances with the pages it has
@@ -731,8 +748,11 @@ async function curateCore(f, job, bound = null) {
         return out;
       },
       wrapUp: FINISH_UP, carryOn: CARRY_ON, stopNow: () => finishNow, progress: () => {}, alive: () => true });
-    if (!curatedAny(await rpc({ op: "curate_graph" }))) throw new Error(`${modelLabel()} recorded nothing from this source`
-      + ` (${r.stopped || "it said it was done"}; ${r.calls} model call${r.calls === 1 ? "" : "s"}, ${r.outTok.toLocaleString()} output tokens), so no graph was made. Try again, or another model.`);
+    if (!curatedAny(await rpc({ op: "curate_graph" }))) throw r.stopped === "finished early, on request"
+      ? new Error("You finished it before the model had recorded anything, so nothing was added.")
+      : modelFault(`${modelLabel()} recorded nothing from this source, so nothing was added. Why: ${
+        r.stopped === "the reply ran out of room" ? "it used up its whole reply before it could start, usually by thinking too long" : r.stopped || "it said it was done without recording anything"
+      } (${r.calls} model call${r.calls === 1 ? "" : "s"}, ${r.outTok.toLocaleString()} output tokens).`);
     st.go("check", "Final check");
     const check = JSON.parse(await rpc({ op: "curate_call", tool: "check", args: {} }));
     const doc = await rpc({ op: "curate_graph" });
@@ -2684,7 +2704,7 @@ const PROVIDERS = {
 // given for one never reach another. Only https, or this computer. KNOWN are addresses the form suggests: a university
 // asks for its own to be added here. Virginia Tech's: of its models, the one that reads the most at once (1M tokens).
 const KNOWN = {
-  "https://llm-api.arc.vt.edu/api/v1": { name: "Virginia Tech ARC", model: "DeepSeek-V4.1-Flash", keys: "https://llm.arc.vt.edu", output: 32000 },
+  "https://llm-api.arc.vt.edu/api/v1": { name: "Virginia Tech ARC", model: "DeepSeek-V4.1-Flash", small: /^(GLM-5\.3|gpt-oss-120b)/i, keys: "https://llm.arc.vt.edu", output: 32000 },
 };
 const OTHER = { name: "Other", host: "the address you give", hint: "", keys: "", model: "" };
 function serviceAddress(text) {
@@ -2884,6 +2904,8 @@ async function chat(provider, body) {
   if (r.status === 401) throw new Error(`${p.name} did not accept the API key (${why}). Check it under Your API key.`);
   if (r.status === 402) throw new Error(`Your ${p.name} account has no credit left for this (${why}).`);
   if (r.status === 429) throw new Error(`Your API account's rate limit was reached; ask again in a minute (${why}).`);
+  if (/context (length|window|size)|maximum.{0,20}(context|tokens)|prompt is too long|too many (input )?tokens/i.test(why)) throw modelFault(`${p.name} answered: ${why} The paper and the work so far no longer fit in what this model reads at once.`);
+  if (r.status < 500 && /\btools?\b|function.?call/i.test(why)) throw modelFault(`${p.name} answered: ${why} This model may not be able to call tools, which SCALE needs.`);
   if (r.status === 404 || /model/i.test(why)) throw new Error(`${p.name} answered: ${why}. Check the model name under Your API key.`);
   throw new Error(`${p.name}'s API answered: ${why}`);
 }
@@ -3228,7 +3250,8 @@ function ownKeyMenu(note = "") {
         placeholder="${sameKey ? `${tail(editing.key)} kept; paste another to replace it` : p.hint}"></label>
       <label>Model${shown === "anthropic"
         ? `<select class="gx-select" id="ownkey-model">${OWN_MODELS.map(([m, n]) => `<option value="${m}"${m === model ? " selected" : ""}>${n}</option>`).join("")}</select>`
-        : `<input type="text" id="ownkey-model" autocomplete="off" spellcheck="false" value="${esc(model)}" placeholder="${esc(p.model || "as the service names it")}">`}</label>
+        : `<input type="text" id="ownkey-model" autocomplete="off" spellcheck="false" value="${esc(model)}" placeholder="${esc(p.model || "as the service names it")}" aria-describedby="ownkey-model-help">`}</label>
+      ${shown === "anthropic" ? "" : `<small class="gx-ownkey-help" id="ownkey-model-help">To curate papers, choose one with ${NEEDS}.</small>`}
       ${shown === "anthropic" ? `<details class="gx-ownkey-advanced"${sameKey && editing.workspace ? " open" : ""}><summary>Advanced</summary>
         <label>Workspace ID<input type="text" id="ownkey-workspace" autocomplete="off" spellcheck="false" aria-describedby="ownkey-workspace-help"
           placeholder="wrkspc_..." value="${esc(sameKey ? editing.workspace || "" : "")}"></label>
@@ -3287,10 +3310,11 @@ function ownKeyMenu(note = "") {
   box.hidden = false;
   $("ownkey-btn").setAttribute("aria-expanded", "true");
 }
-function openOwnKeyMenu() {
+function openOwnKeyMenu(edit = false) {              // edit: the key in use, its form open at the model
   for (const [, b] of menus) if (b !== $("ownkey-menu")) b.hidden = true;
-  ownForm = { editing: "", provider: "" };
+  ownForm = edit && ownActive ? { editing: ownActive, provider: "" } : { editing: "", provider: "" };
   ownKeyMenu();
+  if (edit && $("ownkey-model")) { $("ownkey-model").focus(); return; }
   ($("ownkey-input") || $("ownkey-menu").querySelector("[data-use]:checked")).focus();
 }
 
@@ -4051,7 +4075,8 @@ const addUI = addSource({ $, esc, rpc, status, download,
   contribute: (entry) => contribute(entry),
   key: () => (ownKey ? `${providerName()} (${modelLabel()})` : ""),
   visibilityLabel: (e) => visibilityOf(e)[0],
-  openKeyMenu: () => openOwnKeyMenu(),
+  openKeyMenu: (edit) => setTimeout(() => openOwnKeyMenu(edit)),   // after the click that asked, which closes open menus
+  modelNote: () => modelNote(),
   paper: () => paper,
 });
 $("add-open").onclick = () => addUI.open();

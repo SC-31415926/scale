@@ -381,14 +381,16 @@ export function addSource(env) {
       + "All of them go into one graph. You confirm how each table is read, then each paper is curated.";
     $("batch-list").innerHTML = rows(true);
     $("batch-list").querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => { B.items = B.items.filter((x) => x.key !== b.dataset.remove); if (!B.items.length) B.dropped = []; renderPick(); }));
-    const papers = count("paper"), key = env.key();
+    const papers = count("paper"), key = env.key(), note = env.modelNote();
     $("batch-papers").innerHTML = !papers ? "" : key
       ? `<div class="gx-add-q"><p>${papers} ${papers === 1 ? "paper" : "papers"}: each one's text goes to <b>${esc(key)}</b> with your key, and to no
           one else; the model curates them one after another by SCALE's curate-corpus skill in this browser, every quote checked against the text. A PDF or text is never kept.</p>
+        ${note ? `<p class="${note.warn ? "gx-card-warn" : "gx-subtle"}">${esc(note.text)} <button type="button" class="gx-btn gx-btn-tiny" id="batch-model">Change the model</button></p>` : ""}
         <label class="gx-check"><input type="checkbox" id="batch-attest"${B.attest ? " checked" : ""}> I have lawful access to ${papers === 1 ? "this paper" : "these papers"} (for example through my library) and curate ${papers === 1 ? "it" : "them"} to record the knowledge ${papers === 1 ? "it reports" : "they report"}: only what is derived from ${papers === 1 ? "it" : "them"} (findings, values and short cited quotes).</label></div>`
       : `<div class="gx-add-q gx-ask"><p>${papers} ${papers === 1 ? "paper" : "papers"}: curating needs your own API key, so ${papers === 1 ? "it is" : "they are"} marked <i>needs your key</i>; the tables still go in.</p>
         <button type="button" class="gx-btn gx-btn-tiny" id="batch-key">Set an API key</button></div>`;
     if ($("batch-attest")) $("batch-attest").onchange = () => { B.attest = $("batch-attest").checked; syncStart(); };
+    if ($("batch-model")) $("batch-model").onclick = () => { $("add-dialog").close(); env.openKeyMenu(true); };
     if ($("batch-key")) $("batch-key").onclick = () => { $("add-dialog").close(); env.openKeyMenu(); };
     syncStart();
   }
@@ -478,11 +480,11 @@ export function addSource(env) {
     show(`<div class="gx-curate-job" id="batch-job"></div>`);
     try {
       const c = await env.curateFile(it.file, $("batch-job"), l.doc?.graph?.stewardship || null);
-      if (!c.check.ok) throw new Error(`its check still reports ${c.check.errors.length + (c.check.errors_not_shown || 0)} problems; it did not go in (curate it again)`);
+      if (!c.check.ok) throw Object.assign(new Error(`its check still reports ${c.check.errors.length + (c.check.errors_not_shown || 0)} problems; it did not go in (curate it again, or with another model)`), { changeModel: true });
       const res = await addPaper(l.id);
       settle(it, res.status === "merged" ? "added" : "unchanged", { res, what: `${res.added || 0} records and links (${c.title})`, why: "" });
       return c.sourceTitle || "";
-    } catch (e) { settle(it, "failed", { why: e.message || String(e) }); return ""; }
+    } catch (e) { settle(it, "failed", { why: e.message || String(e), changeModel: !!e.changeModel }); return ""; }
   }
   // the batch's end: what each file added, what was skipped or failed and why, and the ways on
   function summary(l) {
@@ -490,23 +492,25 @@ export function addSource(env) {
     const added = B.items.filter((x) => x.state === "added" || x.state === "unchanged");
     const sum = (f) => added.reduce((n, x) => n + (x.res ? f(x.res) || 0 : 0), 0);
     const tile = (n, label) => `<div><b>${esc(Number(n).toLocaleString())}</b><span>${esc(label)}</span></div>`;
-    const gaps = sum(checklistGaps);
+    const gaps = sum(checklistGaps), swap = B.items.some((x) => x.changeModel);
+    const none = !added.length, off = none ? " hidden" : "";   // nothing went in: no counts, no download of an empty graph
     B.head = "";
-    step.innerHTML = `<div class="gx-done-head"><span class="gx-done-mark">✓</span><div><b>${added.length} of ${B.items.length} sources added</b>
-        <div class="gx-subtle">into ${esc(l.entry.title)}</div></div></div>
-      <div class="gx-done-stats">${tile(sum((r) => r.records ?? r.added), "records (and merged links)")}${tile(sum((r) => r.results), "results")}${tile(sum(cellsChecked), "cited cells match the files")}${tile(gaps, "reporting gaps (checklist)")}</div>
+    step.innerHTML = `<div class="gx-done-head"><span class="gx-done-mark${none ? " is-none" : ""}">${none ? "!" : "✓"}</span><div><b>${none ? "Nothing was added" : `${added.length} of ${B.items.length} sources added`}</b>
+        <div class="gx-subtle">${none ? "to" : "into"} ${esc(l.entry.title)}</div></div></div>
+      <div class="gx-done-stats"${off}>${tile(sum((r) => r.records ?? r.added), "records (and merged links)")}${tile(sum((r) => r.results), "results")}${tile(sum(cellsChecked), "cited cells match the files")}${tile(gaps, "reporting gaps (checklist)")}</div>
       <ol class="gx-batch" id="batch-run-list" aria-label="What each source did">${rows(false)}</ol>
       ${gaps ? `<p class="gx-subtle">The reporting gaps are what the files do not say (a test's reaction, feed or electrolyte, for instance): add them when you know them, never typical values.</p>` : ""}
-      <ul class="gx-subtle gx-batch-checks">
+      <ul class="gx-subtle gx-batch-checks"${off}>
         ${B.items.some((x) => x.kind === "table" && x.res) ? "<li>Tables: every value cites a cell, checked against its file; the assumptions you confirmed are yours.</li>" : ""}
         ${B.items.some((x) => x.kind === "paper" && x.res) ? "<li>Papers: every quote checked against the paper's text by SCALE's check.</li>" : ""}
         <li>The graph follows the schema (validated after each source).</li></ul>
-      <p class="gx-add-remind" role="alert"><b>Download it.</b> This private graph lives in this tab${l.kept ? " and in a working copy in this browser's storage, which the browser can clear" : " only (this browser keeps no copy)"}; the download is the durable copy, and the command line rebuilds it from the download.</p>
+      <p class="gx-add-remind" role="alert"${off}><b>Download it.</b> This private graph lives in this tab${l.kept ? " and in a working copy in this browser's storage, which the browser can clear" : " only (this browser keeps no copy)"}; the download is the durable copy, and the command line rebuilds it from the download.</p>
       <div class="gx-done-next">
-        <button type="button" class="gx-btn gx-btn-primary" id="done-download">Download</button>
-        <button type="button" class="gx-btn" id="done-graph">Explore the graph</button>
-        <button type="button" class="gx-btn" id="done-analyze">Analyze</button>
-        <button type="button" class="gx-btn" id="done-more">Add more sources</button>
+        ${swap ? `<button type="button" class="gx-btn${none ? " gx-btn-primary" : ""}" id="done-model">Change the model</button>` : ""}
+        <button type="button" class="gx-btn gx-btn-primary" id="done-download"${off}>Download</button>
+        <button type="button" class="gx-btn" id="done-graph"${off}>Explore the graph</button>
+        <button type="button" class="gx-btn" id="done-analyze"${off}>Analyze</button>
+        <button type="button" class="gx-btn" id="done-more">${none ? "Try again" : "Add more sources"}</button>
       </div>`;
     step.hidden = false;
     $("add-pick").hidden = true;
@@ -514,7 +518,8 @@ export function addSource(env) {
     $("done-graph").onclick = () => { $("add-dialog").close(); env.showLab(l, "graph"); };
     $("done-analyze").onclick = () => { $("add-dialog").close(); env.showLab(l, "analyze"); };
     $("done-more").onclick = () => { B.done = false; reset(); moreInto = l.id; };
-    $("done-download").focus();
+    if (swap) $("done-model").onclick = () => { $("done-more").click(); $("add-dialog").close(); env.openKeyMenu(true); };   // the same graph is offered again
+    $(!none ? "done-download" : swap ? "done-model" : "done-more").focus();
   }
   // a private graph's download, opened again (Open a graph or bundle): its folder back in the worker, as a private graph
   // of this page; an error says why it was not opened

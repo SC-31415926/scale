@@ -101,6 +101,34 @@ def test_a_service_added_by_its_address_is_its_own_provider_and_only_https_or_th
     assert "const sameKey = editing && editing.provider === provider;" in js
 
 
+def test_a_model_not_up_to_a_paper_is_named_with_a_better_one_and_a_key_problem_is_not_blamed_on_it():
+    node = node_or_skip()
+    js = (REPO / "site/explorer.js").read_text(encoding="utf-8")
+    code = (js[js.index("const PROVIDERS = {"):js.index("// A question runs until the model answers")]
+            + js[js.index("const NEEDS = "):js.index("const FINISH_UP = ")] + js[js.index("async function chat("):js.index("let proposeText")])
+    script = "const store = { get: () => '' }; let ownKey = 'k', ownProvider, ownModel, reply;\n" + code + """
+globalThis.fetch = async () => new Response(JSON.stringify(reply[1]), { status: reply[0], headers: { "content-type": "application/json" } });
+const arc = otherProvider(Object.keys(KNOWN)[0]), mine = otherProvider("https://llm.example.edu/v1"), out = {};
+const set = (p, m) => { ownProvider = p; ownModel = m; };
+const fails = async (status, body) => { reply = [status, body]; return chat(ownProvider, {}).catch((e) => ({ said: e.message, change: !!e.changeModel })); };
+set(arc, "GLM-5.3"); out.small = modelNote(); out.context = await fails(400, { error: { message: "This model's maximum context length is 131072 tokens." } });
+set(arc, "DeepSeek-V4.1-Flash"); out.good = modelNote();
+set(mine, "tiny"); out.unknown = modelNote(); out.tools = await fails(400, { error: { message: "tool choice is not supported" } });
+out.key = await fails(401, { detail: "Not authenticated" }); out.rate = await fails(429, { error: { message: "slow down" } });
+set("anthropic", "claude-opus-5-6"); out.claude = modelNote();
+console.log(JSON.stringify(out));
+"""
+    run = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
+    assert out["small"]["warn"] and "use DeepSeek-V4.1-Flash" in out["small"]["text"]
+    assert out["good"] is None and out["claude"] is None
+    assert not out["unknown"]["warn"] and "large context window (200,000 tokens or more)" in out["unknown"]["text"]
+    assert out["context"]["change"] and "no longer fit" in out["context"]["said"] and "DeepSeek-V4.1-Flash" in out["context"]["said"]
+    assert out["tools"]["change"] and "call tools" in out["tools"]["said"]
+    assert not out["key"]["change"] and "Not authenticated" in out["key"]["said"] and not out["rate"]["change"]
+
+
 def test_a_curation_goes_on_until_the_model_says_it_is_done_and_a_streamed_reply_is_read_whole():
     node = node_or_skip()
     js = (REPO / "site/explorer.js").read_text(encoding="utf-8")
