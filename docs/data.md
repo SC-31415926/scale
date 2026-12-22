@@ -68,23 +68,23 @@ committed). A copy opened in the explorer, a browser tab or a chat is a working 
 ### In the graph explorer, with nothing to install: Add a source
 
 [The graph explorer](https://trace-ai-org.github.io/scale/) has the same entry point as a page: **Add a source**
-(the toolbar) takes up to 5 files at once (a .zip counts as one), of any mix (files dropped or chosen, DOIs), and adds them all to one
+(the toolbar) takes up to 5 files at once (a .zip counts as one), of any mix (dropped or chosen), and adds them all to one
 **private graph** in your browser, so that a topic is read together, by the code of `scale add-source` (`tools/pagelab.py`,
 run in Pyodide by `site/worker.js`). What each file is, the Python router says (`addsource.detect`), so the page and
 the command line agree. The batch is a list, each source with its kind (paper, table, graph) and its state (waiting,
-needs your confirmation, curating, added, failed, skipped, needs your key), each removable before it runs; past 10, the
+curating, added, failed, skipped, needs your key), each removable before it runs; past 10, the
 first 10 are kept and the others named. When it runs, the private graph (a new one or one you choose) is made once;
-graphs and bundles merge first, with no question; each table is then shown for you to confirm, one at a time (or
-skipped); then each paper is curated with your key, one after another ("paper 2 of 4"). One file's failure is that
+graphs and bundles merge first, with no question; then each paper is curated with your key, one after another ("paper 2 of 4"). One file's failure is that
 file's; without a key the papers wait for one and the rest goes in. The batch ends with one summary: what each source
-added (records, results, cited cells matched), what was skipped or failed and why, Explore and Analyze. A reload in the
-middle of a batch keeps what was added and names the files that were not.
+added (records, results), what was skipped or failed and why, Explore and Analyze. A reload in the
+middle of a batch keeps what was added and names the files that were not. A new graph is named by the paper's own
+title, not its file's name: the one the PDF states when its first pages print it, else Crossref's for its DOI, else the
+one read from the title page as it is curated ("and N more" for a batch); a title you type is kept.
 
 | the source | what the page does |
 |---|---|
-| a table (CSV, `.xlsx`) | matches the built-in mappings and shows how it reads the file for you to confirm: the kind of table (the template) and its score, each role with its column (a dropdown to re-bind it) and unit, the wide columns melted (one result per column), the sheet and header row, the questions (when the data were recorded, with a date-time input, or *from a publication*; each assumption of the mapping, ticked one by one; a unit the header does not write; the rights of a publication's table), and what is not read (columns, other sheets, rows after a blank row). **Add to the graph** stays grey until a dry run says *Ready* with the records and results it will add and the cells it checked against the file; then it adds them (`scale add-source`), validates, verifies every cited cell and shows the records, results, cells verified and checklist gaps, with **Explore**, **Analyze** and **Download** |
-| a publication (PDF, text) | hands it to the in-browser curation (your own API key, the lawful-access statement); the curated graph can then be added to a private graph (*Add to a private graph*), its PDF never kept, so that the tables you add link to it (*Link it to a publication*: `--from-source`) |
-| a DOI | says that a page cannot fetch a paper by its DOI and gives the command that does (`scale add-source DOI --into graph.json`) |
+| a table (CSV, `.xlsx`) | not taken: the page names the command that adds it, with the same mappings and checks (`scale add-source FILE --into graph.json`) |
+| a publication (PDF, text) | hands it to the in-browser curation (your own API key, the lawful-access statement); the curated graph can then be added to a private graph (*Add to a private graph*), its PDF never kept, so that a table added on the command line can link to it (`--from-source`) |
 | a graph (`.json`), a bundle (`.zip`) | opens it, as **Open a graph or bundle** does; a graph can instead be merged into a private graph (`--merge`: refused on a conflict or a newer schema version, moved up from an older one), and so can the scale-catal document a bundle ships (every `scale graph export --to kg-bundle` ships it, [kg-bundle-format.md](kg-bundle-format.md)); a bundle made without one, by an earlier export, is only opened |
 
 A new private graph is made by `scale data new` with the project, your lab and who may read it (access `institution`,

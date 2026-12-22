@@ -487,12 +487,14 @@ async function licenceRecords(doc) {
   }
   return out;
 }
+// Crossref's titles carry markup (CO<sub>2</sub>, &amp;), which no page prints
+const plainTitle = (t) => String(t || "").replace(/<sup>\s*[\d*†‡,\s]+<\/sup>/gi, "").replace(/\s+(?=<su[bp]\b)/gi, "").replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 async function identifySource(text) {
   for (const doi of doiCandidates(text)) {
     const body = await crossrefRecord(doi);
     if (!body) return { doi, crossref: null, confirmed: false };   // offline, blocked: the DOI alone, unconfirmed
     let title = "";
-    try { title = (JSON.parse(body).message?.title || [""])[0]; } catch { /* not Crossref's answer */ }
+    try { title = plainTitle((JSON.parse(body).message?.title || [""])[0]); } catch { /* not Crossref's answer */ }
     const head = letters(text.split(/\[page 3\]/)[0]);
     if (title && letters(title).length >= 12 && head.includes(letters(title).slice(0, 60))) return { doi, crossref: body, confirmed: true, title };
   }
@@ -506,6 +508,24 @@ function unrecognizable(doc) {
     const titled = p.year && letters(p.title || p.name) !== letters(slug) && letters(p.title || p.name).length >= 12;
     return !(p.doi || p.identifiers?.doi || p.text_sha256 || Object.values(p.identifiers || {}).some(Boolean) || titled);
   }).map((n) => n.id);
+}
+// A paper's own title, before it is curated: the one the PDF's metadata gives, when its first pages print it (metadata
+// often holds a file name or a manuscript number instead); with `lookup`, else the one Crossref gives its DOI. "" when
+// neither says it.
+async function paperTitle(file, lookup = false) {
+  try {
+    let head = "", meta = "";
+    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
+      const pdf = await (await loadPdfjs()).getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      meta = plainTitle((await pdf.getMetadata().catch(() => null))?.info?.Title);
+      for (let i = 1; i <= Math.min(2, pdf.numPages); i++) {
+        const c = await (await pdf.getPage(i)).getTextContent();
+        head += `[page ${i}]\n${c.items.map((it) => it.str + (it.hasEOL ? "\n" : "")).join("")}\n\n`;
+      }
+    } else head = (await plainText(file)).text;
+    if (/\s/.test(meta) && letters(meta).length >= 12 && letters(head).includes(letters(meta).slice(0, 60))) return meta;
+    return lookup ? (await identifySource(head)).title || "" : "";
+  } catch { return ""; }
 }
 async function pdfText(file) {                            // "[page N]" and the page's text, as scale source start writes it
   const lib = await loadPdfjs();
@@ -652,15 +672,15 @@ function curateReset() {                         // the form again, empty
   $("curate-job").innerHTML = "";
   pdfName();
 }
-// A curated graph's title, short enough for its card: the one the model gives when it calls done, else the source's
-// title when it was found, else the PDF's name; cut at a word before 60 characters.
+// A curated graph's title: the source's own, so that every graph is named the same way; else the one the model gives
+// when it calls done, else the PDF's name. Cut at a word before 200 characters (its card shortens it on screen).
 function graphTitle(given, doc, filename) {
   const src = doc.nodes.find((n) => n.label === "Source")?.props || {};
   const slug = (doc.graph?.graph_id || "").split("/").pop();
-  const pick = [given, src.title !== slug ? src.title : "", filename.replace(/\.pdf$/i, "")].find((t) => t && String(t).trim()) || "Curated source";
+  const pick = [src.title !== slug ? src.title : "", given, filename.replace(/\.pdf$/i, "")].find((t) => t && String(t).trim()) || "Curated source";
   const t = String(pick).replace(/\s+/g, " ").trim();
-  if (t.length <= 60) return t;
-  const cut = t.slice(0, 60).replace(/\s+\S*$/, "").replace(/[\s,;:–—-]+$/, "");
+  if (t.length <= 200) return t;
+  const cut = t.slice(0, 200).replace(/\s+\S*$/, "").replace(/[\s,;:–—-]+$/, "");
   return `${cut}…`;
 }
 // One publication curated with the reader's key in this browser (pdf.js or the text, scale source start in Pyodide,
@@ -711,7 +731,8 @@ async function curateCore(f, job, bound = null) {
       about: { file: f.name, sha256: await fileSha256(f), pages: st.pages, model: modelLabel(), schema_version: doc.graph.schema_version,
         how: "curated in the reader's browser with the reader's own key, by the curate-corpus skill (scale.curation_tools)" } };
     syncCurate();
-    return { doc, check, r, st, title, stem, pages: st.pages, secs: (Date.now() - st.t0) / 1000 };
+    const own = doc.nodes.find((n) => n.label === "Source"), said = own?.props?.title || "";
+    return { doc, check, r, st, title, sourceTitle: said !== own?.id.split("/").pop() ? said : "", stem, pages: st.pages, secs: (Date.now() - st.t0) / 1000 };
   } catch (e) {
     curating = false;
     if (st) { st.stage = "failed"; st.end("Failed", `<div class="gx-err">${esc(e.message || String(e))}</div>`); }
@@ -3839,6 +3860,7 @@ const addUI = addSource({ $, esc, rpc, status, download,
     $("curate-job").innerHTML = "";
     return curateCore(file, el, bound);
   },
+  paperTitle: (f, lookup) => paperTitle(f, lookup),
   readBundleDocument: (f) => readBundleDocument(f),
   openGraphFile: (f) => openGraphFile(f),
   modelHelp: (cols, roles, doc) => modelHelp(cols, roles, doc),

@@ -256,3 +256,7 @@ def test_a_text_read_elsewhere_keeps_its_doi_and_its_pdfs_digest_and_an_unresolv
     # with nothing known, the brief asks for the DOI too
     curate.start(tmp_path / "d", text=tmp_path / "paper.txt", repo=REPO)
     assert "lacks its doi, title, year" in (tmp_path / "d/BRIEF.md").read_text()
+
+
+def test_a_registry_title_spread_over_lines_keeps_its_subscripts_on_their_formula():
+    assert curate.clean("efficient CO\n   <sub>2</sub>\n   electroreduction &amp; more") == "efficient CO2 electroreduction & more"
