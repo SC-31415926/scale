@@ -193,7 +193,9 @@ body[data-resizing] { cursor: col-resize; user-select: none; }
 .gx-btn[aria-pressed="true"] { background: var(--active); }
 .gx-btn-ghost { width: 30px; padding: 0; }
 .gx-btn-primary { background: var(--link-ink); border-color: var(--link-ink); color: #fff; }
-.gx-an-build .gx-btn-primary:hover { background: var(--link-ink); filter: brightness(1.1); }
+/* its white label needs its colour: .gx-btn:hover would put the pale hover background under it */
+.gx-btn-primary:hover { background: var(--link-ink); filter: brightness(1.1); }
+.gx-btn-primary[aria-busy="true"]:disabled { opacity: .85; cursor: progress; }
 .gx-menu-wrap { position: relative; }
 .gx-menu { position: absolute; top: 36px; left: 0; z-index: 8; min-width: 240px; padding: 4px; background: var(--bg); border: 1px solid var(--line);
   border-radius: 10px; box-shadow: var(--shadow); }
