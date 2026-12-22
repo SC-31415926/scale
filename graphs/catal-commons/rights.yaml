@@ -559,3 +559,8 @@ sources:
     licence: https://creativecommons.org/licenses/by/4.0
     basis: the licence Crossref records with the DOI (10.1038/s41467-023-36322-5) for the published text,
       read on 2026-12-21
+  scale:commons/source/10.1038-s41929-025-01342-5article:
+    class: in_copyright
+    licence: not verified
+    basis: contributed by pull request from a reader's own curation; the source's licence was not verified,
+      so it is taken as in copyright (Crossref did not answer for its DOI)

@@ -857,3 +857,11 @@ contributions:
   props: 827
   triples: 612
   completeness: 0.735
+- github: hlxin
+  source: 10.1038-s41929-025-01342-5article
+  added: '2026-12-22'
+  records: 73
+  links: 187
+  props: 819
+  triples: 547
+  completeness: 0.4
